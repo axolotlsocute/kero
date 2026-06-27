@@ -1,6 +1,28 @@
 import { router } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useState, useEffect, useCallback } from "react";
+import { StyleSheet, Text, TouchableOpacity, View, Alert } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  useAnimatedReaction,
+  withTiming,
+  withSequence,
+  cancelAnimation,
+  runOnJS,
+} from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  doc,
+  collection,
+  runTransaction,
+  serverTimestamp,
+} from "firebase/firestore";
+import { auth, db } from "../services/firebase";
+import { getUserLocalDate } from "../services/date-utils";
+import { evaluateStreak } from "../services/streak";
+import { getMilestoneTrigger, type MilestoneTrigger } from "../services/modals";
+import { dismissMilestone, type UserDoc } from "../services/firestore";
+import MilestoneCelebration from "../components/milestone-celebration";
 
 const questions = [
   {
@@ -19,17 +41,129 @@ const questions = [
       "It is the number of radii that fit around a circle",
       "It is the number of diameters that make up the circumference of a circle",
       "It is the ratio of a circle's area to its radius",
-      "It is a randomly chosen constant"
+      "It is a randomly chosen constant",
     ],
     answer: 1,
   },
 ];
+
+interface CompletionResult {
+  xpEarned: number;
+  previousStreak: number;
+  newStreak: number;
+  milestone: MilestoneTrigger | null;
+}
+
+async function handleQuizCompletion(score: number, totalQuestions: number): Promise<CompletionResult> {
+  const user = auth.currentUser;
+  if (!user) return { xpEarned: 0, previousStreak: 0, newStreak: 0, milestone: null };
+
+  const xpEarned = Math.max(10, Math.round((score / totalQuestions) * 50));
+  const userRef = doc(db, "users", user.uid);
+  const completionRef = doc(collection(db, "users", user.uid, "completions"));
+
+  let previousStreak = 0;
+  let newStreak = 0;
+  let milestone: MilestoneTrigger | null = null;
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists()) return;
+
+    const data = snap.data() as UserDoc;
+    previousStreak = data.currentStreak;
+    const localDate = getUserLocalDate(data.timezone);
+    const streakResult = evaluateStreak(
+      {
+        currentStreak: data.currentStreak,
+        longestStreak: data.longestStreak,
+        lastCompletionDate: data.lastCompletionDate,
+        streakFreezes: data.streakFreezes,
+        lastFreezeUsedDate: data.lastFreezeUsedDate,
+      },
+      localDate,
+      true,
+    );
+
+    newStreak = streakResult.currentStreak;
+    milestone = getMilestoneTrigger(newStreak, data.lastSeenMilestone);
+
+    tx.update(userRef, {
+      xpBalance: data.xpBalance + xpEarned,
+      xpTotal: data.xpTotal + xpEarned,
+      currentStreak: streakResult.currentStreak,
+      longestStreak: streakResult.longestStreak,
+      lastCompletionDate: streakResult.lastCompletionDate,
+      streakFreezes: streakResult.streakFreezes,
+      lastFreezeUsedDate: streakResult.lastFreezeUsedDate,
+    });
+
+    tx.set(completionRef, {
+      type: "quiz",
+      score,
+      totalQuestions,
+      xpEarned,
+      localDate,
+      completedAt: serverTimestamp(),
+    });
+  });
+
+  return { xpEarned, previousStreak, newStreak, milestone };
+}
+
+// entire quiz completion is one firestore transaction — user doc update 
+// + completion record are atomic, no double-tap race
 
 export default function QuizModal() {
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<CompletionResult | null>(null);
+  const [showMilestone, setShowMilestone] = useState(false);
+  const [streakText, setStreakText] = useState(0);
+  const [animating, setAnimating] = useState(false);
+
+  const displayedStreak = useSharedValue(0);
+  const flameScale = useSharedValue(1);
+
+  useAnimatedReaction( //so we can update the displayed number as it animates
+    () => Math.round(displayedStreak.value),
+    (val, prev) => {
+      if (val !== prev) runOnJS(setStreakText)(val);
+    },
+  );
+
+  const startTickUp = useCallback((prev: number, next: number, ms: MilestoneTrigger | null) => {
+    if (prev === next) {
+      setStreakText(next);
+      displayedStreak.value = next;
+      if (ms) setShowMilestone(true);
+      return;
+    }
+    setAnimating(true);
+    displayedStreak.value = prev;
+    displayedStreak.value = withTiming(next, { duration: 600 });
+    flameScale.value = withSequence(
+      withTiming(1.3, { duration: 300 }),
+      withTiming(1, { duration: 300 }),
+    );
+    setTimeout(() => {
+      setAnimating(false);
+      if (ms) setShowMilestone(true);
+    }, 700);
+  }, [displayedStreak, flameScale]);
+
+  useEffect(() => {
+    if (finished && result) {
+      startTickUp(result.previousStreak, result.newStreak, result.milestone);
+    }
+  }, [finished, result, startTickUp]);
+
+  const flameAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: flameScale.value }],
+  }));
 
   const handleSelect = (index: number) => {
     if (selected !== null) return;
@@ -39,24 +173,80 @@ export default function QuizModal() {
     }
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (current < questions.length - 1) {
       setCurrent(current + 1);
       setSelected(null);
     } else {
+      setSubmitting(true);
+      try {
+        const res = await handleQuizCompletion(score, questions.length);
+        setResult(res);
+      } catch (e: any) {
+        Alert.alert("Error saving progress", e.message);
+        setResult({ xpEarned: 0, previousStreak: 0, newStreak: 0, milestone: null });
+      }
+      setSubmitting(false);
       setFinished(true);
     }
   };
 
-  if (finished) {
+  // skip: user taps during animation → cancel, 
+  // jump to final state, show milestone immediately 
+  // if applicable
+  const handleDone = () => {
+    if (animating) {
+      cancelAnimation(displayedStreak);
+      cancelAnimation(flameScale);
+      displayedStreak.value = result?.newStreak ?? 0;
+      flameScale.value = 1;
+      setStreakText(result?.newStreak ?? 0);
+      setAnimating(false);
+      if (result?.milestone) {
+        setShowMilestone(true);
+        return;
+      }
+    }
+    router.back();
+  };
+
+  if (finished && result) {
     return (
       <View style={styles.container}>
-        <Text style={styles.emoji}>🎉</Text>
+        {showMilestone && result.milestone && (
+          <MilestoneCelebration
+            visible
+            milestone={result.milestone.milestone}
+            currentStreak={result.milestone.currentStreak}
+            displayName={auth.currentUser?.displayName ?? null}
+            onDismiss={async () => {
+              setShowMilestone(false);
+              if (auth.currentUser) {
+                await dismissMilestone(auth.currentUser.uid, result.newStreak);
+              }
+              router.back();
+            }}
+          />
+        )}
         <Text style={styles.scoreTitle}>Quiz Complete!</Text>
         <Text style={styles.scoreText}>{score} / {questions.length}</Text>
-        <TouchableOpacity style={styles.doneButton} onPress={() => router.back()}>
-          <Text style={styles.doneButtonText}>Back to Feed</Text>
-        </TouchableOpacity>
+        {result.xpEarned > 0 && <Text style={styles.xpText}>+{result.xpEarned} XP</Text>}
+
+        <View style={styles.streakRow}>
+          <Animated.View style={flameAnimStyle}>
+            <Ionicons name="flame" size={28} color="#ff9800" />
+          </Animated.View>
+          <Text style={styles.streakValue}>{streakText}</Text>
+          <Text style={styles.streakSuffix}>day streak</Text>
+        </View>
+
+        {!showMilestone && (
+          <TouchableOpacity style={styles.doneButton} onPress={handleDone}>
+            <Text style={styles.doneButtonText}>
+              {animating ? "Skip" : "Back to Feed"}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -86,9 +276,13 @@ export default function QuizModal() {
       })}
 
       {selected !== null && (
-        <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
+        <TouchableOpacity
+          style={[styles.nextButton, submitting && { opacity: 0.5 }]}
+          onPress={handleNext}
+          disabled={submitting}
+        >
           <Text style={styles.nextButtonText}>
-            {current < questions.length - 1 ? "Next →" : "See Results"}
+            {current < questions.length - 1 ? "Next →" : submitting ? "Saving..." : "See Results"}
           </Text>
         </TouchableOpacity>
       )}
@@ -110,9 +304,15 @@ const styles = StyleSheet.create({
     borderRadius: 10, alignItems: "center", marginTop: 16,
   },
   nextButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
-  emoji: { fontSize: 48, textAlign: "center", marginBottom: 12 },
   scoreTitle: { color: "#fff", fontSize: 28, fontWeight: "bold", textAlign: "center" },
   scoreText: { color: "#8bc34a", fontSize: 48, fontWeight: "bold", textAlign: "center", marginVertical: 16 },
+  xpText: { color: "#ffd700", fontSize: 22, fontWeight: "bold", textAlign: "center", marginBottom: 8 },
+  streakRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 8, marginTop: 16, marginBottom: 24,
+  },
+  streakValue: { color: "#ff9800", fontSize: 28, fontWeight: "bold" },
+  streakSuffix: { color: "#888", fontSize: 16 },
   doneButton: {
     backgroundColor: "#8bc34a", padding: 16,
     borderRadius: 10, alignItems: "center", marginTop: 16,
