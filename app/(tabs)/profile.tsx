@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert } from "react-native";
 import { signOut, updateProfile, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../services/firebase";
+import { subscribeToUserDoc, updateUserDisplayName, type UserDoc } from "../../services/firestore";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 
@@ -9,20 +10,33 @@ export default function ProfileScreen() {
   const [displayName, setDisplayName] = useState("");
   const [photoURL, setPhotoURL] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [userDoc, setUserDoc] = useState<UserDoc | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    let unsubFirestore: (() => void) | undefined;
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      unsubFirestore?.();
+      unsubFirestore = undefined; //added
       if (user) {
-        setDisplayName(user.displayName || "KeroLearner");
         setPhotoURL(user.photoURL || null);
+        unsubFirestore = subscribeToUserDoc(user.uid, (data) => {
+          setUserDoc(data);
+          setDisplayName(data.displayName || "KeroLearner");
+        });
+      } else {
+        setUserDoc(null);
       }
     });
-    return unsubscribe;
+    return () => {
+      unsubAuth();
+      unsubFirestore?.();
+    }; //added
   }, []);
 
   const handleSaveName = async () => {
     if (auth.currentUser) {
       await updateProfile(auth.currentUser, { displayName });
+      await updateUserDisplayName(auth.currentUser.uid, displayName);
       setEditing(false);
       Alert.alert("Saved", "Display name updated!");
     }
@@ -87,18 +101,18 @@ export default function ProfileScreen() {
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
           <Text style={styles.statEmoji}>🔥</Text>
-          <Text style={styles.statNumber}>0</Text>
+          <Text style={styles.statNumber}>{userDoc?.currentStreak ?? 0}</Text>
           <Text style={styles.statLabel}>Day Streak</Text>
         </View>
         <View style={styles.statBox}>
           <Text style={styles.statEmoji}>⚡</Text>
-          <Text style={styles.statNumber}>0</Text>
+          <Text style={styles.statNumber}>{userDoc?.xpTotal ?? 0}</Text>
           <Text style={styles.statLabel}>Total XP</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statEmoji}>🎯</Text>
-          <Text style={styles.statNumber}>0%</Text>
-          <Text style={styles.statLabel}>Accuracy</Text>
+          <Text style={styles.statEmoji}>🧊</Text>
+          <Text style={styles.statNumber}>{userDoc?.streakFreezes ?? 0}</Text>
+          <Text style={styles.statLabel}>Freezes</Text>
         </View>
       </View>
 
@@ -152,3 +166,5 @@ const styles = StyleSheet.create({
   },
   logoutText: { color: "#ff5252", fontSize: 15 },
 });
+
+//editing a name writes to both Auth and Firestore.

@@ -1,8 +1,12 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import StreakModals from "../../components/streak-modals";
 
 export default function TabLayout() {
-  return (
+  return ( // StreakModals sits outside 
+  // Tabs so modals overlay any tab screen
+    <>
+    <StreakModals />
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: "#8bc34a",
@@ -18,5 +22,6 @@ export default function TabLayout() {
       <Tabs.Screen name="leaderboard" options={{ title: "Ranks", tabBarIcon: ({ color }) => <Ionicons name="podium" size={24} color={color} /> }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={color} /> }} />
     </Tabs>
+    </>
   );
 }

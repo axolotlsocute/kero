@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../services/firebase";
+import { createUserDoc } from "../../services/firestore";
 import { router } from "expo-router";
 
 export default function RegisterScreen() {
@@ -10,12 +11,14 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      const { user } = await createUserWithEmailAndPassword(auth, email, password);
+      await createUserDoc(user.uid, user.displayName ?? null);
       router.replace("/(tabs)/feed");
     } catch (error: any) {
       Alert.alert("Registration failed", error.message);
     }
   };
+// add display name to firebase
 
   return (
     <View style={styles.container}>
