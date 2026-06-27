@@ -11,11 +11,11 @@ export type Video = {
 
 // sample data for testing until firestore is populated
 const sampleVideos: Video[] = [
-  { id: "local_1", title: "Pi Explained", subject: "Math · Geometry", videoUrl: "", order: 0 },
-  { id: "local_2", title: "Algebra Basics", subject: "Math · Algebra", videoUrl: "", order: 1 },
-  { id: "local_3", title: "Newton's Laws", subject: "Physics · Mechanics", videoUrl: "", order: 2 },
-  { id: "local_4", title: "Cell Biology", subject: "Biology · Cells", videoUrl: "", order: 3 },
-  { id: "local_5", title: "Chemical Bonds", subject: "Chemistry · Bonding", videoUrl: "", order: 4 },
+  { id: "local_1", title: "Pi Explained", subject: "Geometry", videoUrl: "", order: 0 },
+  { id: "local_2", title: "Polygons", subject: "Geometry", videoUrl: "", order: 1 },
+  { id: "local_3", title: "Volume of a Sphere", subject: "Shapes", videoUrl: "", order: 2 },
+  { id: "local_4", title: "Prime Numbers", subject: "Numbers", videoUrl: "", order: 3 },
+  { id: "local_5", title: "Geometry Summarised", subject: "Geometry", videoUrl: "", order: 4 },
 ];
 
 export async function fetchVideos() {

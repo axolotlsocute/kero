@@ -1,18 +1,28 @@
 import { useFocusEffect } from "@react-navigation/native";
+import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, StyleSheet, View, ViewToken } from "react-native";
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View, ViewToken } from "react-native";
 import VideoItem from "../../components/VideoItem";
 import { fetchVideos, Video } from "../../services/videos";
 
 export default function FeedScreen() {
-  const [videos, setVideos] = useState<Video[]>([]);
+  const baseVideos = useRef<Video[]>([]);
+  const [feed, setFeed] = useState<Video[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [focused, setFocused] = useState(true);
   const [height, setHeight] = useState(0);
 
   useEffect(() => {
-    fetchVideos().then(setVideos);
+    fetchVideos().then((vids) => {
+      baseVideos.current = vids;
+      setFeed(addBatch(vids, [], 0));
+    });
   }, []);
+
+  const loadMore = () => {
+    const cycle = Math.floor(feed.length / baseVideos.current.length);
+    setFeed((prev) => addBatch(baseVideos.current, prev, cycle));
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -29,7 +39,7 @@ export default function FeedScreen() {
 
   const viewConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
 
-  if (videos.length === 0) {
+  if (feed.length === 0) {
     return (
       <View style={[styles.container, styles.centered]}>
         <ActivityIndicator size="large" color="#8bc34a" />
@@ -37,11 +47,13 @@ export default function FeedScreen() {
     );
   }
 
+  const currentVideoId = feed[currentIndex]?.id.replace(/_\d+$/, "") ?? "local_1";
+
   return (
     <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       {height > 0 && (
         <FlatList
-          data={videos}
+          data={feed}
           renderItem={({ item, index }) => (
             <VideoItem video={item} isActive={index === currentIndex && focused} height={height} />
           )}
@@ -51,6 +63,8 @@ export default function FeedScreen() {
           decelerationRate="fast"
           onViewableItemsChanged={onViewChange}
           viewabilityConfig={viewConfig}
+          onEndReached={loadMore}
+          onEndReachedThreshold={2}
           windowSize={3}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
@@ -59,11 +73,28 @@ export default function FeedScreen() {
           })}
         />
       )}
+      <TouchableOpacity
+        style={styles.quizButton}
+        onPress={() => router.push({ pathname: "/quiz-modal", params: { videoId: currentVideoId } })}
+      >
+        <Text style={styles.quizButtonText}>🧠 Take Quiz</Text>
+      </TouchableOpacity>
     </View>
   );
+}
+
+// appends another cycle of videos with unique keys
+function addBatch(base: Video[], existing: Video[], cycle: number) {
+  const next = base.map((v) => ({ ...v, id: `${v.id}_${cycle}` }));
+  return [...existing, ...next];
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0a0a0a" },
   centered: { justifyContent: "center", alignItems: "center" },
+  quizButton: {
+    position: "absolute", bottom: 0, left: 0, right: 0,
+    backgroundColor: "#8bc34a", paddingVertical: 14, alignItems: "center",
+  },
+  quizButtonText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
 });

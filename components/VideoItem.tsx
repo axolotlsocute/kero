@@ -1,13 +1,15 @@
 import { useEvent } from "expo";
+import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
 import { Dimensions, StyleSheet, Text, TouchableWithoutFeedback, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Video } from "../services/videos";
 
 const { width } = Dimensions.get("window");
 
 const localSources: any = {
-  local_1: require("../assets/videos/model_video.mp4"),
+  local_1: require("../assets/videos/video1.mp4"),
   local_2: require("../assets/videos/video2.mp4"),
   local_3: require("../assets/videos/video3.mp4"),
   local_4: require("../assets/videos/video4.mp4"),
@@ -15,7 +17,9 @@ const localSources: any = {
 };
 
 export default function VideoItem({ video, isActive, height }: { video: Video; isActive: boolean; height: number }) {
-  const source = video.videoUrl || localSources[video.id] || null;
+  const insets = useSafeAreaInsets();
+  const baseId = video.id.replace(/_\d+$/, "");
+  const source = video.videoUrl || localSources[baseId] || null;
 
   const player = useVideoPlayer(source, (p) => {
     p.loop = true;
@@ -35,7 +39,6 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
     } catch {}
   }, [isActive, player]);
 
-  // poll playback position while this video is active
   useEffect(() => {
     if (!isActive) return;
     const interval = setInterval(() => {
@@ -55,7 +58,12 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
   };
 
   return (
-    <View style={[styles.container, { height }]}>
+    <View style={[styles.container, { height, paddingTop: insets.top, paddingBottom: 50 }]}>
+      <View style={[styles.overlay, { top: insets.top + 16 }]}>
+        <Text style={styles.title}>{video.title}</Text>
+        <Text style={styles.subtitle}>{video.subject}</Text>
+      </View>
+
       <TouchableWithoutFeedback onPress={togglePlay}>
         <View style={styles.videoWrapper}>
           <VideoView
@@ -71,10 +79,10 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
             </View>
           )}
 
-          <View style={styles.overlay}>
-            <Text style={styles.title}>{video.title}</Text>
-            <Text style={styles.subtitle}>{video.subject}</Text>
-          </View>
+          <LinearGradient
+            colors={["rgba(0,0,0,0.7)", "transparent"]}
+            style={styles.gradient}
+          />
         </View>
       </TouchableWithoutFeedback>
 
@@ -108,6 +116,12 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
 
 const styles = StyleSheet.create({
   container: { backgroundColor: "#0a0a0a" },
+  overlay: { position: "absolute", left: 16, zIndex: 1 },
+  title: { color: "#fff", fontSize: 18, fontWeight: "bold" },
+  subtitle: { color: "#aaa", fontSize: 13, marginTop: 2 },
+  gradient: {
+    position: "absolute", top: 0, left: 0, right: 0, height: 120,
+  },
   videoWrapper: { flex: 1 },
   video: { flex: 1 },
   pauseOverlay: {
@@ -116,9 +130,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.3)",
   },
   pauseIcon: { fontSize: 48, color: "#fff" },
-  overlay: { position: "absolute", bottom: 16, left: 16 },
-  title: { color: "#fff", fontSize: 18, fontWeight: "bold" },
-  subtitle: { color: "#aaa", fontSize: 13, marginTop: 2 },
   seekBarContainer: {
     height: 20, backgroundColor: "#333",
     width: "100%", justifyContent: "center",
