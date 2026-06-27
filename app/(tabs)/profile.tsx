@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert } fro
 import { signOut, updateProfile, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../services/firebase";
 import { subscribeToUserDoc, updateUserDisplayName, type UserDoc } from "../../services/firestore";
+import { Flame, Zap, Shield } from "lucide-react-native"; //added
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 
@@ -97,20 +98,20 @@ export default function ProfileScreen() {
           <Text style={styles.displayName}>{displayName} ✏️</Text>
         </TouchableOpacity>
       )}
-
+//changed how it looked now using lucide
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
-          <Text style={styles.statEmoji}>🔥</Text>
+          <Flame size={28} color="#FF6B35" />
           <Text style={styles.statNumber}>{userDoc?.currentStreak ?? 0}</Text>
           <Text style={styles.statLabel}>Day Streak</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statEmoji}>⚡</Text>
+          <Zap size={28} color="#FFD700" />
           <Text style={styles.statNumber}>{userDoc?.xpTotal ?? 0}</Text>
           <Text style={styles.statLabel}>Total XP</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statEmoji}>🧊</Text>
+          <Shield size={28} color="#5BA4E6" />
           <Text style={styles.statNumber}>{userDoc?.streakFreezes ?? 0}</Text>
           <Text style={styles.statLabel}>Freezes</Text>
         </View>

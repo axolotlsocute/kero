@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Modal, Dimensions } from "react-native";
 import Animated, {
   useSharedValue,
@@ -26,6 +26,21 @@ interface ParticleConfig {
   rotation: number;
   duration: number;
 }
+
+function generateParticles(): ParticleConfig[] {
+  return Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
+    id: i,
+    x: Math.random() * SCREEN_W,
+    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+    size: 6 + Math.random() * 8,
+    delay: Math.random() * 600,
+    drift: (Math.random() - 0.5) * 120,
+    rotation: Math.random() * 720,
+    duration: 2000 + Math.random() * 1000,
+  }));
+}
+
+// added confetti :) should still see when use debug
 
 function ConfettiPiece({ config }: { config: ParticleConfig }) {
   const y = useSharedValue(-30);
@@ -74,18 +89,13 @@ export default function MilestoneCelebration({ visible, milestone, currentStreak
 
   const config = MILESTONE_CONFIG[milestone] ?? MILESTONE_CONFIG[3];
 
-  const particles = useMemo<ParticleConfig[]>(() =>
-    Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
-      id: i,
-      x: Math.random() * SCREEN_W,
-      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-      size: 6 + Math.random() * 8,
-      delay: Math.random() * 600,
-      drift: (Math.random() - 0.5) * 120,
-      rotation: Math.random() * 720,
-      duration: 2000 + Math.random() * 1000,
-    })),
-  []);
+  const [particles, setParticles] = useState<ParticleConfig[]>(() => generateParticles());
+
+  useEffect(() => {
+    if (visible) {
+      setParticles(generateParticles());
+    }
+  }, [visible]);
 
   useEffect(() => {
     if (visible) {

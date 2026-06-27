@@ -1,4 +1,12 @@
+import { useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Modal } from "react-native";
+import { ShieldCheck } from "lucide-react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withDelay,
+} from "react-native-reanimated";
 
 interface Props {
   visible: boolean;
@@ -8,11 +16,29 @@ interface Props {
 }
 
 export default function StreakSavedModal({ visible, freezesUsed, currentStreak, onDismiss }: Props) {
+  const opacity = useSharedValue(0);
+  const scale = useSharedValue(0.8);
+
+  useEffect(() => {
+    if (visible) {
+      opacity.value = withTiming(1, { duration: 300 });
+      scale.value = withDelay(100, withTiming(1, { duration: 400 }));
+    } else {
+      opacity.value = 0; // set opacity to 0 prev = 100
+      scale.value = 0.8;
+    }
+  }, [visible, opacity, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Text style={styles.emoji}>🛡️</Text>
+        <Animated.View style={[styles.card, animatedStyle]}>
+          <ShieldCheck size={72} color="#5BA4E6" fill="#5BA4E6" style={styles.emoji} />
           <Text style={styles.title}>Streak saved!</Text>
           <Text style={styles.subtitle}>
             {freezesUsed === 1
@@ -22,12 +48,11 @@ export default function StreakSavedModal({ visible, freezesUsed, currentStreak, 
           <TouchableOpacity style={styles.button} onPress={onDismiss}>
             <Text style={styles.buttonText}>Got it</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
-} //streak usage animation pls test
-// should be uppon log in
+}
 
 const styles = StyleSheet.create({
   overlay: {
@@ -46,7 +71,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#333",
   },
-  emoji: { fontSize: 64, marginBottom: 16 },
+  emoji: { marginBottom: 16 },
   title: {
     fontSize: 24,
     fontWeight: "bold",
