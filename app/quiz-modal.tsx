@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState, useEffect, useCallback } from "react";
 import { StyleSheet, Text, TouchableOpacity, View, Alert } from "react-native";
 import Animated, {
@@ -24,28 +24,49 @@ import { getMilestoneTrigger, type MilestoneTrigger } from "../services/modals";
 import { dismissMilestone, type UserDoc } from "../services/firestore";
 import MilestoneCelebration from "../components/milestone-celebration";
 
-const questions = [
-  {
-    question: "What is the approximate value of pi (π)?",
-    options: ["2.14159", "3.14159", "4.14159", "3.41592"],
-    answer: 1,
-  },
-  {
-    question: "What is the name of the line that cuts a circle exactly in half?",
-    options: ["Radius", "Chord", "Diameter", "Tangent"],
-    answer: 2,
-  },
-  {
-    question: "Why is pi approximately 3.14?",
-    options: [
+const quizzes: any = {
+  local_1: [
+    { question: "What is the approximate value of pi (π)?", options: ["2.14159", "3.14159", "4.14159"], answer: 1 },
+    { question: "What is the name of the line that cuts a circle exactly in half?", options: ["Radius", "Diameter", "Tangent"], answer: 1 },
+    { question: "Why is pi approximately 3.14?", options: [
       "It is the number of radii that fit around a circle",
       "It is the number of diameters that make up the circumference of a circle",
-      "It is the ratio of a circle's area to its radius",
       "It is a randomly chosen constant",
-    ],
-    answer: 1,
-  },
-];
+    ], answer: 1 },
+  ],
+  local_2: [
+    { question: "What is a digon?", options: ["A polygon with two sides", "A polygon with two right angles", "A three-dimensional shape with two faces"], answer: 0 },
+    { question: "Where can digons actually exist?", options: ["Only in flat (Euclidean) geometry", "In spherical geometry", "They cannot exist anywhere"], answer: 1 },
+    { question: "Which of the following is correct?", options: [
+      "Hexagon has 5 sides, pentagon has 6 sides, square has 4 sides",
+      "Hexagon has 6 sides, pentagon has 5 sides, square has 4 sides",
+      "Hexagon has 6 sides, pentagon has 4 sides, square has 5 sides",
+    ], answer: 1 },
+  ],
+  local_3: [
+    { question: "What is the formula for the volume of a sphere?", options: ["(4/3)πr³", "4πr²", "πr²h"], answer: 0 },
+    { question: "How can the volume of a sphere be described in plain English?", options: [
+      "Cross-sectional area multiplied by length",
+      "Surface area multiplied by radius",
+      "Circumference multiplied by diameter",
+    ], answer: 0 },
+    { question: "Why is the sphere's volume formula more complicated than a cuboid's?", options: [
+      "Spheres are larger than cuboids",
+      "The cross-sectional area is not uniform throughout",
+      "Spheres use a different unit of measurement",
+    ], answer: 1 },
+  ],
+  local_4: [
+    { question: "What is a prime number?", options: ["A number divisible only by 1 and itself", "Any odd number greater than 1", "A number with exactly three divisors"], answer: 0 },
+    { question: "What are the first three prime numbers?", options: ["1, 2, 3", "2, 3, 5", "3, 5, 7"], answer: 1 },
+    { question: "Are there more prime numbers between 1–50 or 59–100?", options: ["1–50", "59–100", "The same amount in both"], answer: 0 },
+  ],
+  local_5: [
+    { question: "Given a rectangle with height 10 and width 4, what is the area?", options: ["14", "40", "20"], answer: 1 },
+    { question: "The rectangle becomes a cuboid with height 10, width 4, length 5. What is the volume?", options: ["200", "120", "100"], answer: 0 },
+    { question: "What is the area of a circle with radius 10?", options: ["10π", "20π", "100π"], answer: 2 },
+  ],
+};
 
 interface CompletionResult {
   xpEarned: number;
@@ -115,6 +136,9 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
 // + completion record are atomic, no double-tap race
 
 export default function QuizModal() {
+  const { videoId } = useLocalSearchParams<{ videoId: string }>();
+  const questions = quizzes[videoId] ?? quizzes.local_1;
+
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
