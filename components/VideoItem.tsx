@@ -62,6 +62,9 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
       <View style={[styles.overlay, { top: insets.top + 16 }]}>
         <Text style={styles.title}>{video.title}</Text>
         <Text style={styles.subtitle}>{video.subject}</Text>
+        <Text style={[styles.debugBadge, { backgroundColor: video.videoUrl ? "#00c853" : "#ff1744" }]}>
+          {video.videoUrl ? "REMOTE" : "LOCAL"}
+        </Text>
       </View>
 
       <TouchableWithoutFeedback onPress={togglePlay}>
@@ -117,6 +120,7 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
 const styles = StyleSheet.create({
   container: { backgroundColor: "#0a0a0a" },
   overlay: { position: "absolute", left: 16, zIndex: 1 },
+  debugBadge: { marginTop: 6, alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, color: "#fff", fontSize: 11, fontWeight: "bold" },
   title: { color: "#fff", fontSize: 18, fontWeight: "bold" },
   subtitle: { color: "#aaa", fontSize: 13, marginTop: 2 },
   gradient: {

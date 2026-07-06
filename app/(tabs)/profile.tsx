@@ -98,7 +98,7 @@ export default function ProfileScreen() {
           <Text style={styles.displayName}>{displayName} ✏️</Text>
         </TouchableOpacity>
       )}
-//changed how it looked now using lucide
+
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
           <Flame size={28} color="#FF6B35" />
