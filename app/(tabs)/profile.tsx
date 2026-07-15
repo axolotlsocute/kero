@@ -117,11 +117,6 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Saved Lessons</Text>
-        <Text style={styles.placeholder}>No saved lessons yet — coming in Milestone 2</Text>
-      </View>
-
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
         <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>
@@ -157,9 +152,6 @@ const styles = StyleSheet.create({
   statEmoji: { fontSize: 20 },
   statNumber: { fontSize: 22, fontWeight: "bold", color: "#fff", marginTop: 4 },
   statLabel: { fontSize: 11, color: "#888", marginTop: 2 },
-  section: { width: "100%", marginTop: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: "bold", color: "#fff", marginBottom: 8 },
-  placeholder: { color: "#555", fontSize: 13 },
   logoutButton: {
     marginTop: "auto", marginBottom: 32,
     paddingVertical: 14, paddingHorizontal: 32,
