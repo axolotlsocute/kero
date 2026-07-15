@@ -63,7 +63,7 @@ export default function VideoItem({ video, isActive, height }: { video: Video; i
         <Text style={styles.title}>{video.title}</Text>
         <Text style={styles.subtitle}>{video.subject}</Text>
         <Text style={[styles.debugBadge, { backgroundColor: video.videoUrl ? "#00c853" : "#ff1744" }]}>
-          {video.videoUrl ? "REMOTE" : "LOCAL"}
+          {video.videoUrl ? "REMOTE" : "LOCAL"} · order: {video.order}
         </Text>
       </View>
 

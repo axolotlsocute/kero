@@ -22,10 +22,13 @@ import { getUserLocalDate } from "../services/date-utils";
 import { evaluateStreak } from "../services/streak";
 import { getMilestoneTrigger, type MilestoneTrigger } from "../services/modals";
 import { dismissMilestone, type UserDoc } from "../services/firestore";
+import { saveQuestion, getSavedQuestions, type QuizQuestion } from "../services/spacedRepetition";
 import MilestoneCelebration from "../components/milestone-celebration";
 
+// keyed by each video's Firestore `order` field — the doc ID itself is just a
+// human-typed title, so it's not safe to match quiz content against
 const quizzes: any = {
-  local_1: [
+  0: [
     { question: "What is the approximate value of pi (π)?", options: ["2.14159", "3.14159", "4.14159"], answer: 1 },
     { question: "What is the name of the line that cuts a circle exactly in half?", options: ["Radius", "Diameter", "Tangent"], answer: 1 },
     { question: "Why is pi approximately 3.14?", options: [
@@ -34,7 +37,7 @@ const quizzes: any = {
       "It is a randomly chosen constant",
     ], answer: 1 },
   ],
-  local_2: [
+  1: [
     { question: "What is a digon?", options: ["A polygon with two sides", "A polygon with two right angles", "A three-dimensional shape with two faces"], answer: 0 },
     { question: "Where can digons actually exist?", options: ["Only in flat (Euclidean) geometry", "In spherical geometry", "They cannot exist anywhere"], answer: 1 },
     { question: "Which of the following is correct?", options: [
@@ -43,7 +46,7 @@ const quizzes: any = {
       "Hexagon has 6 sides, pentagon has 4 sides, square has 5 sides",
     ], answer: 1 },
   ],
-  local_3: [
+  2: [
     { question: "What is the formula for the volume of a sphere?", options: ["(4/3)πr³", "4πr²", "πr²h"], answer: 0 },
     { question: "How can the volume of a sphere be described in plain English?", options: [
       "Cross-sectional area multiplied by length",
@@ -56,15 +59,69 @@ const quizzes: any = {
       "Spheres use a different unit of measurement",
     ], answer: 1 },
   ],
-  local_4: [
+  3: [
     { question: "What is a prime number?", options: ["A number divisible only by 1 and itself", "Any odd number greater than 1", "A number with exactly three divisors"], answer: 0 },
     { question: "What are the first three prime numbers?", options: ["1, 2, 3", "2, 3, 5", "3, 5, 7"], answer: 1 },
     { question: "Are there more prime numbers between 1–50 or 59–100?", options: ["1–50", "59–100", "The same amount in both"], answer: 0 },
   ],
-  local_5: [
+  4: [
     { question: "Given a rectangle with height 10 and width 4, what is the area?", options: ["14", "40", "20"], answer: 1 },
     { question: "The rectangle becomes a cuboid with height 10, width 4, length 5. What is the volume?", options: ["200", "120", "100"], answer: 0 },
     { question: "What is the area of a circle with radius 10?", options: ["10π", "20π", "100π"], answer: 2 },
+  ],
+  5: [
+    { question: "What does SOHCAHTOA help you remember?", options: ["The area formulas for triangles", "Which trig ratio (sin, cos, tan) to use", "The Pythagorean theorem"], answer: 1 },
+    { question: "In a right triangle, what does sin(θ) equal?", options: ["Opposite / Hypotenuse", "Adjacent / Hypotenuse", "Opposite / Adjacent"], answer: 0 },
+    { question: "A right triangle has an opposite side of 3 and a hypotenuse of 5. What is sin(θ)?", options: ["3/5", "5/3", "4/5"], answer: 0 },
+  ],
+  6: [
+    { question: "What does a function do?", options: ["Draws a graph automatically", "Takes an input and gives an output", "Solves any equation"], answer: 1 },
+    { question: "If f(x) = x + 19, what is f(19)?", options: ["19", "38", "29"], answer: 1 },
+    { question: "If f(x) = 2x + 3, what is f(4)?", options: ["14", "9", "11"], answer: 2 },
+  ],
+  7: [
+    { question: "Two angles on a straight line add up to…?", options: ["90°", "360°", "180°"], answer: 2 },
+    { question: "What do you call an angle that is exactly 90°?", options: ["Acute angle", "Right angle", "Obtuse angle"], answer: 1 },
+    { question: "If one angle in a pair of vertically opposite angles is 65°, what is the other?", options: ["115°", "65°", "90°"], answer: 1 },
+  ],
+  8: [
+    { question: "What is a matrix?", options: ["A type of graph", "A rectangular grid of numbers arranged in rows and columns", "A formula for solving equations"], answer: 1 },
+    { question: "What is the size of a matrix with 2 rows and 3 columns?", options: ["3 × 2", "2 × 3", "6 × 1"], answer: 1 },
+    { question: "In the matrix [[1, 2], [3, 4]], what is the element in row 2, column 1?", options: ["2", "4", "3"], answer: 2 },
+  ],
+  9: [
+    { question: "Simplify: 3x + 5x", options: ["15x", "8x", "8x²"], answer: 1 },
+    { question: "Expand: 2(x + 4)", options: ["2x + 4", "2x + 8", "x + 8"], answer: 1 },
+    { question: "What is the value of x if 4x = 20?", options: ["4", "80", "5"], answer: 2 },
+  ],
+  10: [
+    { question: "What does PEMDAS stand for?", options: [
+      "Parentheses, Exponents, Multiplication, Division, Addition, Subtraction",
+      "Plus, Equals, Minus, Divide, Add, Subtract",
+      "Powers, Equations, Multiply, Divide, Add, Solve",
+    ], answer: 0 },
+    { question: "What do you solve FIRST in: 3 + 2 × 5?", options: ["3 + 2", "2 × 5", "5 × 3"], answer: 1 },
+    { question: "What is 8 + 2 × (3 + 1)?", options: ["40", "16", "14"], answer: 1 },
+  ],
+  11: [
+    { question: "What do all the exterior angles of ANY polygon add up to?", options: ["180°", "360°", "540°"], answer: 1 },
+    { question: "What is the sum of interior angles in a triangle?", options: ["90°", "360°", "180°"], answer: 2 },
+    { question: "A square has 4 sides. What do its interior angles add up to?", options: ["360°", "180°", "540°"], answer: 0 },
+  ],
+  12: [
+    { question: "What do you call an angle that is less than 90°?", options: ["Obtuse angle", "Acute angle", "Reflex angle"], answer: 1 },
+    { question: "What do you call an angle that is greater than 180°?", options: ["Reflex angle", "Obtuse angle", "Right angle"], answer: 0 },
+    { question: "An angle measuring 120° is best described as…?", options: ["Acute", "Obtuse", "Reflex"], answer: 1 },
+  ],
+  13: [
+    { question: "Which topic deals with shapes, areas, and volumes?", options: ["Algebra", "Geometry", "Statistics"], answer: 1 },
+    { question: "Which topic focuses on collecting and analysing data?", options: ["Trigonometry", "Statistics & Probability", "Number Theory"], answer: 1 },
+    { question: "Which topic uses sin, cos, and tan to find sides and angles of triangles?", options: ["Trigonometry", "Calculus", "Algebra"], answer: 0 },
+  ],
+  14: [
+    { question: "Which operation should you perform first in 10 − 4 ÷ 2?", options: ["10 − 4", "4 ÷ 2", "It doesn't matter"], answer: 1 },
+    { question: "What is 15% of 200?", options: ["20", "30", "15"], answer: 1 },
+    { question: "Which of these is an even number?", options: ["57", "84", "91"], answer: 1 },
   ],
 };
 
@@ -136,8 +193,8 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
 // + completion record are atomic, no double-tap race
 
 export default function QuizModal() {
-  const { videoId } = useLocalSearchParams<{ videoId: string }>();
-  const questions = quizzes[videoId] ?? quizzes.local_1;
+  const { videoId, order } = useLocalSearchParams<{ videoId: string; order: string }>();
+  const questions = quizzes[Number(order)] ?? quizzes[0];
 
   const [current, setCurrent] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -148,6 +205,38 @@ export default function QuizModal() {
   const [showMilestone, setShowMilestone] = useState(false);
   const [streakText, setStreakText] = useState(0);
   const [animating, setAnimating] = useState(false);
+  const [savedTexts, setSavedTexts] = useState<Set<string>>(new Set());
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // pre-fill bookmark state so already-saved questions show as active
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    getSavedQuestions(uid)
+      .then((saved) => setSavedTexts(new Set(saved.map((s) => s.questionText))))
+      .catch(() => {}); // non-critical: bookmarks just won't pre-fill as active
+  }, []);
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 1600);
+  };
+
+  const handleBookmark = async (question: QuizQuestion) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    if (savedTexts.has(question.question)) {
+      showToast("Already saved!");
+      return;
+    }
+    try {
+      await saveQuestion(uid, question, "manual", videoId ?? null);
+      setSavedTexts((prev) => new Set(prev).add(question.question));
+      showToast("Saved for review!");
+    } catch (e: any) {
+      Alert.alert("Couldn't save question", e.message ?? "Please try again.");
+    }
+  };
 
   const displayedStreak = useSharedValue(0);
   const flameScale = useSharedValue(1);
@@ -194,6 +283,14 @@ export default function QuizModal() {
     setSelected(index);
     if (index === questions[current].answer) {
       setScore(score + 1);
+    } else {
+      const uid = auth.currentUser?.uid;
+      const wrongQuestion = questions[current];
+      if (uid) {
+        saveQuestion(uid, wrongQuestion, "wrong", videoId ?? null)
+          .then(() => setSavedTexts((prev) => new Set(prev).add(wrongQuestion.question)))
+          .catch(() => {}); // auto-save shouldn't interrupt the quiz flow on failure
+      }
     }
   };
 
@@ -276,11 +373,27 @@ export default function QuizModal() {
   }
 
   const q = questions[current];
+  const isBookmarked = savedTexts.has(q.question);
 
   return (
     <View style={styles.container}>
+      {toastMessage && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText}>{toastMessage}</Text>
+        </View>
+      )}
+
       <Text style={styles.progress}>Question {current + 1} of {questions.length}</Text>
-      <Text style={styles.question}>{q.question}</Text>
+
+      <View style={styles.questionRow}>
+        <Text style={[styles.question, styles.questionFlex]}>{q.question}</Text>
+        <TouchableOpacity
+          style={[styles.bookmarkButton, isBookmarked && styles.bookmarkButtonActive]}
+          onPress={() => handleBookmark(q)}
+        >
+          <Text style={styles.bookmarkIcon}>🔖</Text>
+        </TouchableOpacity>
+      </View>
 
       {q.options.map((option, index) => {
         let bg = "#1a1a1a";
@@ -318,6 +431,21 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0a0a0a", padding: 24, justifyContent: "center" },
   progress: { color: "#888", fontSize: 14, textAlign: "center", marginBottom: 8 },
   question: { color: "#fff", fontSize: 20, fontWeight: "bold", textAlign: "center", marginBottom: 24 },
+  questionRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  questionFlex: { flex: 1 },
+  bookmarkButton: {
+    width: 36, height: 36, borderRadius: 18,
+    justifyContent: "center", alignItems: "center",
+    borderWidth: 1, borderColor: "#333", backgroundColor: "#1a1a1a",
+  },
+  bookmarkButtonActive: { borderColor: "#8bc34a", backgroundColor: "#8bc34a33" },
+  bookmarkIcon: { fontSize: 16 },
+  toast: {
+    position: "absolute", top: 12, alignSelf: "center",
+    backgroundColor: "#1a1a1a", borderWidth: 1, borderColor: "#8bc34a",
+    borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16, zIndex: 10,
+  },
+  toastText: { color: "#8bc34a", fontSize: 13, fontWeight: "600" },
   option: {
     padding: 16, borderRadius: 10, marginBottom: 10,
     borderWidth: 1, borderColor: "#333",
