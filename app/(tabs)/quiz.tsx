@@ -4,10 +4,10 @@ import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { auth } from "../../services/firebase";
-import { getSavedQuestions, removeQuestion, type SavedQuestion } from "../../services/spacedRepetition";
+import { getSavedBatches, removeBatch, type SavedBatch } from "../../services/spacedRepetition";
 
-function isDue(q: SavedQuestion): boolean {
-  return q.nextReviewDate.toMillis() <= Date.now();
+function isDue(b: SavedBatch): boolean {
+  return b.nextReviewDate.toMillis() <= Date.now();
 }
 
 function masteryBadge(interval: number): { emoji: string; label: string } {
@@ -17,19 +17,19 @@ function masteryBadge(interval: number): { emoji: string; label: string } {
 }
 
 export default function QuizScreen() {
-  const [savedQuestions, setSavedQuestions] = useState<SavedQuestion[]>([]);
+  const [savedBatches, setSavedBatches] = useState<SavedBatch[]>([]);
   const [loadingSaved, setLoadingSaved] = useState(true);
 
-  const loadSavedQuestions = useCallback(async () => {
+  const loadSavedBatches = useCallback(async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) {
-      setSavedQuestions([]);
+      setSavedBatches([]);
       setLoadingSaved(false);
       return;
     }
     try {
-      const questions = await getSavedQuestions(uid);
-      setSavedQuestions(questions);
+      const batches = await getSavedBatches(uid);
+      setSavedBatches(batches);
     } catch (e: any) {
       Alert.alert("Couldn't load saved lessons", e.message ?? "Please try again.");
     } finally {
@@ -40,40 +40,40 @@ export default function QuizScreen() {
   // refetch on focus so review results show up
   useFocusEffect(
     useCallback(() => {
-      loadSavedQuestions();
-    }, [loadSavedQuestions])
+      loadSavedBatches();
+    }, [loadSavedBatches])
   );
 
-  const handleDeleteSaved = (q: SavedQuestion) => {
+  const handleDeleteSaved = (batch: SavedBatch) => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
-    Alert.alert("Remove saved question?", "This will remove it from your review queue.", [
+    Alert.alert("Remove saved topic?", "This will remove all 3 questions from your review queue.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
         style: "destructive",
         onPress: async () => {
           try {
-            await removeQuestion(uid, q.id);
-            setSavedQuestions((prev) => prev.filter((item) => item.id !== q.id));
+            await removeBatch(uid, batch.id);
+            setSavedBatches((prev) => prev.filter((item) => item.id !== batch.id));
           } catch (e: any) {
-            Alert.alert("Couldn't remove question", e.message ?? "Please try again.");
+            Alert.alert("Couldn't remove topic", e.message ?? "Please try again.");
           }
         },
       },
     ]);
   };
 
-  const dueCount = savedQuestions.filter(isDue).length;
+  const dueCount = savedBatches.filter(isDue).length;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.header}>QUIZ</Text>
-      <Text style={styles.subheader}>Take quizzes from the Feed — missed questions land here for review.</Text>
+      <Text style={styles.subheader}>Take quizzes from the Feed — missed topics land here for review.</Text>
 
       <View style={styles.dueBar}>
         <Text style={[styles.dueText, dueCount > 0 ? styles.dueTextActive : styles.dueTextInactive]}>
-          {dueCount} question{dueCount === 1 ? "" : "s"} due for review
+          {dueCount} topic{dueCount === 1 ? "" : "s"} due for review
         </Text>
       </View>
 
@@ -90,30 +90,31 @@ export default function QuizScreen() {
 
       {loadingSaved ? (
         <Text style={styles.placeholder}>Loading saved lessons…</Text>
-      ) : savedQuestions.length === 0 ? (
+      ) : savedBatches.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyEmoji}>📭</Text>
           <Text style={styles.placeholder}>
-            No saved lessons yet — wrong answers and bookmarked questions will show up here.
+            No saved lessons yet — a wrong answer or bookmarked video will land its 3 questions here.
           </Text>
         </View>
       ) : (
         <View style={styles.savedList}>
-          {savedQuestions.map((q) => {
-            const badge = masteryBadge(q.interval);
-            const due = isDue(q);
+          {savedBatches.map((batch) => {
+            const badge = masteryBadge(batch.interval);
+            const due = isDue(batch);
             return (
-              <View key={q.id} style={styles.savedCard}>
+              <View key={batch.id} style={styles.savedCard}>
                 <View style={styles.savedCardMain}>
-                  <Text style={styles.savedQuestionText} numberOfLines={2}>
-                    {q.questionText}
+                  <Text style={styles.savedQuestionText} numberOfLines={1}>
+                    {batch.sourceVideoId ?? "Saved Quiz"}
                   </Text>
+                  <Text style={styles.savedSubText}>{batch.questions.length} questions</Text>
                   <View style={styles.savedTagsRow}>
                     <Text style={styles.badgeText}>{badge.emoji} {badge.label}</Text>
                     {due && <Text style={styles.dueTag}>Due</Text>}
                   </View>
                 </View>
-                <TouchableOpacity onPress={() => handleDeleteSaved(q)} style={styles.deleteButton}>
+                <TouchableOpacity onPress={() => handleDeleteSaved(batch)} style={styles.deleteButton}>
                   <Trash2 size={18} color="#888" />
                 </TouchableOpacity>
               </View>
@@ -153,7 +154,8 @@ const styles = StyleSheet.create({
     padding: 12, marginBottom: 10,
   },
   savedCardMain: { flex: 1, marginRight: 12 },
-  savedQuestionText: { color: "#fff", fontSize: 14, marginBottom: 6 },
+  savedQuestionText: { color: "#fff", fontSize: 14, marginBottom: 2 },
+  savedSubText: { color: "#666", fontSize: 12, marginBottom: 6 },
   savedTagsRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   badgeText: { color: "#aaa", fontSize: 12 },
   dueTag: {

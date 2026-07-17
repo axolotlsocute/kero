@@ -22,7 +22,7 @@ import { getUserLocalDate } from "../services/date-utils";
 import { evaluateStreak } from "../services/streak";
 import { getMilestoneTrigger, type MilestoneTrigger } from "../services/modals";
 import { dismissMilestone, type UserDoc } from "../services/firestore";
-import { saveQuestion, getSavedQuestions, type QuizQuestion } from "../services/spacedRepetition";
+import { saveBatch, getSavedBatches } from "../services/spacedRepetition";
 import MilestoneCelebration from "../components/milestone-celebration";
 
 // keyed by order, not the doc id - doc id is just a title someone typed in, can't match on it
@@ -204,36 +204,37 @@ export default function QuizModal() {
   const [showMilestone, setShowMilestone] = useState(false);
   const [streakText, setStreakText] = useState(0);
   const [animating, setAnimating] = useState(false);
-  const [savedTexts, setSavedTexts] = useState<Set<string>>(new Set());
+  const [batchSaved, setBatchSaved] = useState(false);
+  const [hadWrongAnswer, setHadWrongAnswer] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // pre-fill bookmark state so already-saved questions show as active
+  // pre-fill bookmark state so an already-saved video shows as active
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
-    getSavedQuestions(uid)
-      .then((saved) => setSavedTexts(new Set(saved.map((s) => s.questionText))))
-      .catch(() => {}); // non-critical: bookmarks just won't pre-fill as active
-  }, []);
+    getSavedBatches(uid)
+      .then((saved) => setBatchSaved(saved.some((b) => b.sourceVideoId === videoId)))
+      .catch(() => {}); // non-critical: bookmark just won't pre-fill as active
+  }, [videoId]);
 
   const showToast = (message: string) => {
     setToastMessage(message);
     setTimeout(() => setToastMessage(null), 1600);
   };
 
-  const handleBookmark = async (question: QuizQuestion) => {
+  const handleBookmark = async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
-    if (savedTexts.has(question.question)) {
+    if (batchSaved) {
       showToast("Already saved!");
       return;
     }
     try {
-      await saveQuestion(uid, question, "manual", videoId ?? null);
-      setSavedTexts((prev) => new Set(prev).add(question.question));
+      await saveBatch(uid, questions, "manual", videoId ?? null);
+      setBatchSaved(true);
       showToast("Saved for review!");
     } catch (e: any) {
-      Alert.alert("Couldn't save question", e.message ?? "Please try again.");
+      Alert.alert("Couldn't save questions", e.message ?? "Please try again.");
     }
   };
 
@@ -283,13 +284,7 @@ export default function QuizModal() {
     if (index === questions[current].answer) {
       setScore(score + 1);
     } else {
-      const uid = auth.currentUser?.uid;
-      const wrongQuestion = questions[current];
-      if (uid) {
-        saveQuestion(uid, wrongQuestion, "wrong", videoId ?? null)
-          .then(() => setSavedTexts((prev) => new Set(prev).add(wrongQuestion.question)))
-          .catch(() => {}); // auto-save shouldn't interrupt the quiz flow on failure
-      }
+      setHadWrongAnswer(true);
     }
   };
 
@@ -299,6 +294,13 @@ export default function QuizModal() {
       setSelected(null);
     } else {
       setSubmitting(true);
+      const uid = auth.currentUser?.uid;
+      if (uid && hadWrongAnswer) {
+        // whole batch gets saved if any question was missed, not just the missed one
+        saveBatch(uid, questions, "wrong", videoId ?? null)
+          .then(() => setBatchSaved(true))
+          .catch(() => {}); // non-critical, shouldn't block seeing results
+      }
       try {
         const res = await handleQuizCompletion(score, questions.length);
         setResult(res);
@@ -372,7 +374,6 @@ export default function QuizModal() {
   }
 
   const q = questions[current];
-  const isBookmarked = savedTexts.has(q.question);
 
   return (
     <View style={styles.container}>
@@ -387,8 +388,8 @@ export default function QuizModal() {
       <View style={styles.questionRow}>
         <Text style={[styles.question, styles.questionFlex]}>{q.question}</Text>
         <TouchableOpacity
-          style={[styles.bookmarkButton, isBookmarked && styles.bookmarkButtonActive]}
-          onPress={() => handleBookmark(q)}
+          style={[styles.bookmarkButton, batchSaved && styles.bookmarkButtonActive]}
+          onPress={handleBookmark}
         >
           <Text style={styles.bookmarkIcon}>🔖</Text>
         </TouchableOpacity>

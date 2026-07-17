@@ -11,19 +11,29 @@ import {
   type Friend,
   type FriendRequest,
 } from "../../services/friends";
+import { getPendingChallenges, getSentChallenges, type Challenge } from "../../services/challenges";
 
 export default function FriendsScreen() {
   const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [friends, setFriends] = useState<Friend[]>([]);
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [sentChallenges, setSentChallenges] = useState<Challenge[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     try {
-      const [pending, friendList] = await Promise.all([getPendingRequests(uid), getFriends(uid)]);
+      const [pending, friendList, pendingChallenges, sent] = await Promise.all([
+        getPendingRequests(uid),
+        getFriends(uid),
+        getPendingChallenges(uid),
+        getSentChallenges(uid),
+      ]);
       setRequests(pending);
       setFriends(friendList);
+      setChallenges(pendingChallenges);
+      setSentChallenges(sent);
     } catch (e: any) {
       Alert.alert("Couldn't load friends", e.message ?? "Please try again.");
     }
@@ -64,8 +74,15 @@ export default function FriendsScreen() {
   };
 
   const handleChallenge = (friend: Friend) => {
-    Alert.alert("Coming Soon", "Ghost battles will be available soon!");
+    router.push({
+      pathname: "/challenge-picker",
+      params: { friendUid: friend.uid, friendDisplayName: friend.displayName },
+    });
   };
+
+  const pendingChallengeUids = new Set(
+    sentChallenges.filter((c) => c.status === "pending").map((c) => c.toUid),
+  );
 
   return (
     <ScrollView
@@ -106,6 +123,39 @@ export default function FriendsScreen() {
         </View>
       )}
 
+      {challenges.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.requestsHeaderRow}>
+            <Text style={styles.sectionTitle}>Challenges</Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{challenges.length}</Text>
+            </View>
+          </View>
+
+          {challenges.map((challenge) => (
+            <View key={challenge.id} style={styles.requestCard}>
+              {challenge.fromPhotoURL ? (
+                <Image source={{ uri: challenge.fromPhotoURL }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarEmoji}>🐸</Text>
+                </View>
+              )}
+              <View style={styles.requestInfo}>
+                <Text style={styles.displayName}>{challenge.fromDisplayName}</Text>
+                <Text style={styles.username}>{challenge.sourceVideoId ?? "Saved Quiz"}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.challengeButton}
+                onPress={() => router.push({ pathname: "/take-challenge", params: { challengeId: challenge.id } })}
+              >
+                <Text style={styles.challengeButtonText}>Take ⚔️</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      )}
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Your Friends ⚔️</Text>
 
@@ -114,30 +164,65 @@ export default function FriendsScreen() {
             <Text style={styles.emptyText}>👥 Add friends below to challenge them!</Text>
           </View>
         ) : (
-          friends.map((friend) => (
-            <View key={friend.uid} style={styles.friendCard}>
-              {friend.photoURL ? (
-                <Image source={{ uri: friend.photoURL }} style={styles.avatar} />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarEmoji}>🐸</Text>
+          friends.map((friend) => {
+            const isPending = pendingChallengeUids.has(friend.uid);
+            return (
+              <View key={friend.uid} style={styles.friendCard}>
+                {friend.photoURL ? (
+                  <Image source={{ uri: friend.photoURL }} style={styles.avatar} />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Text style={styles.avatarEmoji}>🐸</Text>
+                  </View>
+                )}
+                <View style={styles.requestInfo}>
+                  <Text style={styles.displayName}>{friend.displayName}</Text>
+                  <Text style={styles.username}>@{friend.username}</Text>
                 </View>
-              )}
-              <View style={styles.requestInfo}>
-                <Text style={styles.displayName}>{friend.displayName}</Text>
-                <Text style={styles.username}>@{friend.username}</Text>
+                {isPending ? (
+                  <View style={[styles.challengeButton, styles.challengeButtonPending]}>
+                    <Text style={styles.pendingText}>Pending</Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity style={styles.challengeButton} onPress={() => handleChallenge(friend)}>
+                    <Text style={styles.challengeButtonText}>Challenge ⚔️</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <TouchableOpacity style={styles.challengeButton} onPress={() => handleChallenge(friend)}>
-                <Text style={styles.challengeButtonText}>Challenge ⚔️</Text>
-              </TouchableOpacity>
-            </View>
-          ))
+            );
+          })
         )}
 
         <TouchableOpacity style={styles.addFriendsButton} onPress={() => router.push("/add-friends")}>
           <Text style={styles.addFriendsButtonText}>➕ Add Friends</Text>
         </TouchableOpacity>
       </View>
+
+      {sentChallenges.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Sent Challenges</Text>
+          {sentChallenges.map((challenge) => (
+            <View key={challenge.id} style={styles.requestCard}>
+              {challenge.toPhotoURL ? (
+                <Image source={{ uri: challenge.toPhotoURL }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarEmoji}>🐸</Text>
+                </View>
+              )}
+              <View style={styles.requestInfo}>
+                <Text style={styles.displayName}>{challenge.toDisplayName}</Text>
+                <Text style={styles.username}>{challenge.sourceVideoId ?? "Saved Quiz"}</Text>
+              </View>
+              {challenge.status === "completed" ? (
+                <Text style={styles.scoreText}>{challenge.score} / {challenge.questions.length}</Text>
+              ) : (
+                <Text style={styles.pendingText}>Pending</Text>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -177,7 +262,10 @@ const styles = StyleSheet.create({
   challengeButton: {
     backgroundColor: "#8bc34a", paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8,
   },
+  challengeButtonPending: { backgroundColor: "#333" },
   challengeButtonText: { color: "#fff", fontSize: 13, fontWeight: "bold" },
+  scoreText: { color: "#8bc34a", fontSize: 15, fontWeight: "bold" },
+  pendingText: { color: "#888", fontSize: 13 },
   emptyState: { alignItems: "center", paddingVertical: 24 },
   emptyText: { color: "#888", fontSize: 14, textAlign: "center" },
   addFriendsButton: {

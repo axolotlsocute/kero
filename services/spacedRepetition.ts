@@ -16,11 +16,16 @@ import { db } from "./firebase";
 
 export type SaveReason = "wrong" | "manual";
 
-export interface SavedQuestion {
-  id: string;
-  questionText: string;
+export interface QuizQuestion {
+  question: string;
   options: string[];
-  correctIndex: number;
+  answer: number;
+}
+
+// one saved unit = a video's full 3-question batch, not a single question
+export interface SavedBatch {
+  id: string;
+  questions: QuizQuestion[];
   sourceVideoId: string | null;
   savedAt: Timestamp;
   reason: SaveReason;
@@ -31,12 +36,6 @@ export interface SavedQuestion {
   lastReviewedAt: Timestamp | null;
 }
 
-export interface QuizQuestion {
-  question: string;
-  options: string[];
-  answer: number;
-}
-
 const MIN_EASE_FACTOR = 1.3;
 const INITIAL_EASE_FACTOR = 2.5;
 const INITIAL_INTERVAL = 1;
@@ -45,26 +44,26 @@ function savedQuestionsRef(uid: string) {
   return collection(db, "users", uid, "savedQuestions");
 }
 
-// skips dupes by questionText, new saves are due right away so they show up immediately
-export async function saveQuestion(
+// dedupes by sourceVideoId, new saves are due right away so they show up immediately
+export async function saveBatch(
   uid: string,
-  question: QuizQuestion,
+  questions: QuizQuestion[],
   reason: SaveReason,
   sourceVideoId: string | null = null,
 ): Promise<void> {
-  const existing = query(
-    savedQuestionsRef(uid),
-    where("questionText", "==", question.question),
-    limit(1),
-  );
-  const existingSnap = await getDocs(existing);
-  if (!existingSnap.empty) return;
+  if (sourceVideoId) {
+    const existing = query(
+      savedQuestionsRef(uid),
+      where("sourceVideoId", "==", sourceVideoId),
+      limit(1),
+    );
+    const existingSnap = await getDocs(existing);
+    if (!existingSnap.empty) return;
+  }
 
   const now = Timestamp.now();
   await addDoc(savedQuestionsRef(uid), {
-    questionText: question.question,
-    options: question.options,
-    correctIndex: question.answer,
+    questions,
     sourceVideoId,
     savedAt: now,
     reason,
@@ -76,27 +75,33 @@ export async function saveQuestion(
   });
 }
 
-export async function getDueQuestions(uid: string): Promise<SavedQuestion[]> {
+// filters out docs saved before the batch-of-3 rework - those have no `questions` array
+function isBatchShaped(b: SavedBatch): boolean {
+  return Array.isArray(b.questions);
+}
+
+export async function getDueBatches(uid: string): Promise<SavedBatch[]> {
   const q = query(
     savedQuestionsRef(uid),
     where("nextReviewDate", "<=", Timestamp.now()),
     orderBy("nextReviewDate", "asc"),
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SavedQuestion);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SavedBatch).filter(isBatchShaped);
 }
 
-export async function getSavedQuestions(uid: string): Promise<SavedQuestion[]> {
+export async function getSavedBatches(uid: string): Promise<SavedBatch[]> {
   const q = query(savedQuestionsRef(uid), orderBy("savedAt", "desc"));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SavedQuestion);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SavedBatch).filter(isBatchShaped);
 }
 
+// wasCorrect = the whole batch was answered correctly (all 3), not just one question
 export async function recordReview(uid: string, docId: string, wasCorrect: boolean): Promise<void> {
   const ref = doc(db, "users", uid, "savedQuestions", docId);
   const snap = await getDoc(ref);
   if (!snap.exists()) return;
-  const data = snap.data() as SavedQuestion;
+  const data = snap.data() as SavedBatch;
 
   const now = Timestamp.now();
   let repetitions = data.repetitions;
@@ -128,6 +133,6 @@ export async function recordReview(uid: string, docId: string, wasCorrect: boole
   });
 }
 
-export async function removeQuestion(uid: string, docId: string): Promise<void> {
+export async function removeBatch(uid: string, docId: string): Promise<void> {
   await deleteDoc(doc(db, "users", uid, "savedQuestions", docId));
 }

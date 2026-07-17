@@ -2,14 +2,16 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Alert } from "react-native";
 import { auth } from "../services/firebase";
-import { getDueQuestions, recordReview, type SavedQuestion } from "../services/spacedRepetition";
+import { getDueBatches, recordReview, type SavedBatch } from "../services/spacedRepetition";
 
 export default function SpacedReviewModal() {
   const [loading, setLoading] = useState(true);
-  const [queue, setQueue] = useState<SavedQuestion[]>([]);
-  const [current, setCurrent] = useState(0);
+  const [queue, setQueue] = useState<SavedBatch[]>([]);
+  const [batchIndex, setBatchIndex] = useState(0);
+  const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
-  const [correctCount, setCorrectCount] = useState(0);
+  const [batchCorrectCount, setBatchCorrectCount] = useState(0);
+  const [correctBatches, setCorrectBatches] = useState(0);
   const [finished, setFinished] = useState(false);
 
   useEffect(() => {
@@ -18,33 +20,46 @@ export default function SpacedReviewModal() {
       setLoading(false);
       return;
     }
-    getDueQuestions(uid)
+    getDueBatches(uid)
       .then(setQueue)
       .catch((e: any) => Alert.alert("Couldn't load review queue", e.message ?? "Please try again."))
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSelect = async (index: number) => {
+  const handleSelect = (index: number) => {
     if (selected !== null) return;
     setSelected(index);
-    const q = queue[current];
-    const wasCorrect = index === q.correctIndex;
-    if (wasCorrect) setCorrectCount((c) => c + 1);
+    const q = queue[batchIndex].questions[questionIndex];
+    if (index === q.answer) setBatchCorrectCount((c) => c + 1);
+  };
+
+  const handleNext = async () => {
+    const batch = queue[batchIndex];
+
+    if (questionIndex < batch.questions.length - 1) {
+      setQuestionIndex(questionIndex + 1);
+      setSelected(null);
+      return;
+    }
+
+    // last question of this batch - score the batch as a whole and record one review
+    const wasCorrect = batchCorrectCount === batch.questions.length;
+    if (wasCorrect) setCorrectBatches((c) => c + 1);
 
     const uid = auth.currentUser?.uid;
     if (uid) {
       try {
-        await recordReview(uid, q.id, wasCorrect);
+        await recordReview(uid, batch.id, wasCorrect);
       } catch (e: any) {
         Alert.alert("Couldn't save review progress", e.message ?? "Please try again.");
       }
     }
-  };
 
-  const handleNext = () => {
-    if (current < queue.length - 1) {
-      setCurrent(current + 1);
+    if (batchIndex < queue.length - 1) {
+      setBatchIndex(batchIndex + 1);
+      setQuestionIndex(0);
       setSelected(null);
+      setBatchCorrectCount(0);
     } else {
       setFinished(true);
     }
@@ -71,13 +86,13 @@ export default function SpacedReviewModal() {
   }
 
   if (finished) {
-    const toRevisit = queue.length - correctCount;
+    const toRevisit = queue.length - correctBatches;
     return (
       <View style={styles.container}>
         <Text style={styles.scoreTitle}>Review Complete!</Text>
         <Text style={styles.summaryText}>
-          You reviewed {queue.length} question{queue.length === 1 ? "" : "s"}.{"\n"}
-          {correctCount} correct, {toRevisit} to revisit.
+          You reviewed {queue.length} topic{queue.length === 1 ? "" : "s"}.{"\n"}
+          {correctBatches} correct, {toRevisit} to revisit.
         </Text>
         <TouchableOpacity style={styles.doneButton} onPress={() => router.back()}>
           <Text style={styles.doneButtonText}>Back to Profile</Text>
@@ -86,17 +101,21 @@ export default function SpacedReviewModal() {
     );
   }
 
-  const q = queue[current];
+  const batch = queue[batchIndex];
+  const q = batch.questions[questionIndex];
+  const isLastQuestionInBatch = questionIndex === batch.questions.length - 1;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.progress}>Question {current + 1} of {queue.length}</Text>
-      <Text style={styles.question}>{q.questionText}</Text>
+      <Text style={styles.progress}>
+        Topic {batchIndex + 1} of {queue.length} · Question {questionIndex + 1} of {batch.questions.length}
+      </Text>
+      <Text style={styles.question}>{q.question}</Text>
 
       {q.options.map((option, index) => {
         let bg = "#1a1a1a";
         if (selected !== null) {
-          if (index === q.correctIndex) bg = "#4caf50";
+          if (index === q.answer) bg = "#4caf50";
           else if (index === selected) bg = "#f44336";
         }
         return (
@@ -112,22 +131,28 @@ export default function SpacedReviewModal() {
 
       {selected !== null && (
         <>
-          {q.sourceVideoId ? (
-            <TouchableOpacity
-              style={styles.videoButton}
-              onPress={() => router.push("/(tabs)/feed")}
-            >
-              <Text style={styles.videoButtonText}>📺 Review Video</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={[styles.videoButton, styles.videoButtonDisabled]}>
-              <Text style={styles.videoButtonTextDisabled}>Video link coming soon</Text>
-            </View>
+          {isLastQuestionInBatch && (
+            batch.sourceVideoId ? (
+              <TouchableOpacity
+                style={styles.videoButton}
+                onPress={() => router.push("/(tabs)/feed")}
+              >
+                <Text style={styles.videoButtonText}>📺 Review Video</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.videoButton, styles.videoButtonDisabled]}>
+                <Text style={styles.videoButtonTextDisabled}>Video link coming soon</Text>
+              </View>
+            )
           )}
 
           <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
             <Text style={styles.nextButtonText}>
-              {current < queue.length - 1 ? "Next →" : "See Summary"}
+              {!isLastQuestionInBatch
+                ? "Next →"
+                : batchIndex < queue.length - 1
+                ? "Next Topic →"
+                : "See Summary"}
             </Text>
           </TouchableOpacity>
         </>
