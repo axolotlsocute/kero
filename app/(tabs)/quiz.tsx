@@ -37,7 +37,7 @@ export default function QuizScreen() {
     }
   }, []);
 
-  // refetch whenever the tab regains focus, so results from a review session show up
+  // refetch on focus so review results show up
   useFocusEffect(
     useCallback(() => {
       loadSavedQuestions();

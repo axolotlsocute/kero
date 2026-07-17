@@ -31,7 +31,6 @@ export interface SavedQuestion {
   lastReviewedAt: Timestamp | null;
 }
 
-// shape of a quiz question as used by the quiz screen
 export interface QuizQuestion {
   question: string;
   options: string[];
@@ -46,8 +45,7 @@ function savedQuestionsRef(uid: string) {
   return collection(db, "users", uid, "savedQuestions");
 }
 
-// saveQuestion: adds a question to the review queue, skipping duplicates by questionText.
-// newly saved questions are due immediately so they surface in the next review session.
+// skips dupes by questionText, new saves are due right away so they show up immediately
 export async function saveQuestion(
   uid: string,
   question: QuizQuestion,
@@ -94,7 +92,6 @@ export async function getSavedQuestions(uid: string): Promise<SavedQuestion[]> {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SavedQuestion);
 }
 
-// recordReview: applies the SM-2 spaced repetition algorithm after a review.
 export async function recordReview(uid: string, docId: string, wasCorrect: boolean): Promise<void> {
   const ref = doc(db, "users", uid, "savedQuestions", docId);
   const snap = await getDoc(ref);
@@ -107,7 +104,7 @@ export async function recordReview(uid: string, docId: string, wasCorrect: boole
   let interval = data.interval;
 
   if (wasCorrect) {
-    // SM-2 quality is fixed at 4 ("correct, some hesitation") for any correct answer here.
+    // quality hardcoded to 4 (correct w/ some hesitation), spec doesn't ask for finer grading
     const quality = 4;
     repetitions += 1;
     easeFactor = easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));

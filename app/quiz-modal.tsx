@@ -25,8 +25,7 @@ import { dismissMilestone, type UserDoc } from "../services/firestore";
 import { saveQuestion, getSavedQuestions, type QuizQuestion } from "../services/spacedRepetition";
 import MilestoneCelebration from "../components/milestone-celebration";
 
-// keyed by each video's Firestore `order` field — the doc ID itself is just a
-// human-typed title, so it's not safe to match quiz content against
+// keyed by order, not the doc id - doc id is just a title someone typed in, can't match on it
 const quizzes: any = {
   0: [
     { question: "What is the approximate value of pi (π)?", options: ["2.14159", "3.14159", "4.14159"], answer: 1 },

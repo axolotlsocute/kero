@@ -3,7 +3,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      // anyone signed in can read any profile now, needed for search/friend cards
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+      // lets another user's client bump friendCount by 1 on accept/remove, nothing else
+      allow update: if request.auth != null
+        && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["friendCount"])
+        && (request.resource.data.friendCount == resource.data.friendCount + 1
+            || request.resource.data.friendCount == resource.data.friendCount - 1);
     }
 
     match /users/{uid}/completions/{completionId} {
@@ -12,6 +20,27 @@ service cloud.firestore {
 
     match /users/{uid}/savedQuestions/{docId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /usernames/{username} {
+      // get is public so register can check availability pre-signup, list still needs auth
+      allow get: if true;
+      allow list: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
+      allow update, delete: if false;
+    }
+
+    match /users/{uid}/friendRequests/{requestId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.fromUid;
+      allow update: if request.auth != null
+        && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
+    }
+
+    match /users/{uid}/friends/{friendUid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, delete: if request.auth != null
+        && (request.auth.uid == uid || request.auth.uid == friendUid);
     }
 
     match /videos/{videoId} {
