@@ -18,8 +18,9 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { auth, db } from "../services/firebase";
-import { getUserLocalDate } from "../services/date-utils";
+import { getUserLocalDate, getCurrentWeekStartSGT } from "../services/date-utils";
 import { evaluateStreak } from "../services/streak";
+import { applyWeeklyXpIncrement } from "../services/leaderboard";
 import { getMilestoneTrigger, type MilestoneTrigger } from "../services/modals";
 import { dismissMilestone, type UserDoc } from "../services/firestore";
 import MilestoneCelebration from "../components/milestone-celebration";
@@ -109,6 +110,12 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
     newStreak = streakResult.currentStreak;
     milestone = getMilestoneTrigger(newStreak, data.lastSeenMilestone);
 
+    const weeklyXpResult = applyWeeklyXpIncrement(
+      { xpThisWeek: data.xpThisWeek, weekStartDate: data.weekStartDate },
+      getCurrentWeekStartSGT(),
+      xpEarned,
+    );
+
     tx.update(userRef, {
       xpBalance: data.xpBalance + xpEarned,
       xpTotal: data.xpTotal + xpEarned,
@@ -117,6 +124,8 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
       lastCompletionDate: streakResult.lastCompletionDate,
       streakFreezes: streakResult.streakFreezes,
       lastFreezeUsedDate: streakResult.lastFreezeUsedDate,
+      xpThisWeek: weeklyXpResult.xpThisWeek,
+      weekStartDate: weeklyXpResult.weekStartDate,
     });
 
     tx.set(completionRef, {

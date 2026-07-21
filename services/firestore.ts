@@ -11,7 +11,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { getDeviceTimezone } from "./date-utils";
+import { getDeviceTimezone, getCurrentWeekStartSGT } from "./date-utils";
 
 export interface UserDoc {
   displayName: string | null;
@@ -30,6 +30,9 @@ export interface UserDoc {
   streakLostPrevious: number;
   freezesConsumedLastEval: number;
   createdAt: Date;
+  xpThisWeek: number;
+  weekStartDate: string;
+  hiddenFromLeaderboard: boolean;
 }
 
 //16 fields ronny check in firebase pls :)
@@ -55,6 +58,9 @@ function defaultUserDoc(displayName: string | null = null) {
     streakLostPrevious: 0,
     freezesConsumedLastEval: 0,
     createdAt: serverTimestamp(),
+    xpThisWeek: 0,
+    weekStartDate: getCurrentWeekStartSGT(),
+    hiddenFromLeaderboard: false,
   };
 }
 

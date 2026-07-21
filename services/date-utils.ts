@@ -21,3 +21,14 @@ export function addDaysToDate(dateStr: string, days: number): string {
   const date = new Date(Date.UTC(y, m - 1, d + days));
   return date.toISOString().slice(0, 10);
 }
+
+// Deliberately fixed to Asia/Singapore, unlike getUserLocalDate which is
+// parameterized — the leaderboard week boundary is the same for every user
+// regardless of device timezone. See LEADERBOARD.md for why.
+export function getCurrentWeekStartSGT(): string {
+  const today = getUserLocalDate("Asia/Singapore");
+  const [y, m, d] = today.split("-").map(Number);
+  const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // Sunday=0, Monday=1
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  return addDaysToDate(today, -daysSinceMonday);
+}
