@@ -1,4 +1,5 @@
 import type { UserDoc } from "./firestore";
+import { getCurrentWeekStartSGT } from "./date-utils";
 
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 365] as const;
 
@@ -53,6 +54,13 @@ export function getMilestoneTrigger(currentStreak: number, lastSeenMilestone: nu
   }
   return null;
 } //only biggest milestone
+
+export function getWeeklyRecapTrigger(userDoc: UserDoc): { xpLastWeek: number } | null {
+  if (userDoc.xpLastWeek > 0 && userDoc.lastWeekRecapShownAt < getCurrentWeekStartSGT()) {
+    return { xpLastWeek: userDoc.xpLastWeek };
+  }
+  return null;
+}
 
 export function getModalTriggers(userDoc: UserDoc): ModalTriggers {
   let heartbreak: HeartbreakTrigger | null = null;

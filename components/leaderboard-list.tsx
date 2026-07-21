@@ -45,7 +45,7 @@ export default function LeaderboardList({ entries, loading, error, refreshContro
         <View style={[styles.row, item.isCurrentUser && styles.rowHighlighted]}>
           <Text style={styles.rank}>{index + 1}</Text>
           <Text style={styles.username} numberOfLines={1}>@{item.username}</Text>
-          <Text style={styles.xp}>{item.xpTotal}</Text>
+          <Text style={styles.xp}>{item.xpThisWeek}</Text>
         </View>
       )}
     />

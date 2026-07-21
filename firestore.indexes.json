@@ -33,6 +33,14 @@
         { "fieldPath": "hiddenFromLeaderboard", "order": "ASCENDING" },
         { "fieldPath": "xpTotal", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "hiddenFromLeaderboard", "order": "ASCENDING" },
+        { "fieldPath": "xpThisWeek", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

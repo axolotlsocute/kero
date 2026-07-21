@@ -167,7 +167,7 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
     milestone = getMilestoneTrigger(newStreak, data.lastSeenMilestone);
 
     const weeklyXpResult = applyWeeklyXpIncrement(
-      { xpThisWeek: data.xpThisWeek, weekStartDate: data.weekStartDate },
+      { xpThisWeek: data.xpThisWeek, weekStartDate: data.weekStartDate, xpLastWeek: data.xpLastWeek },
       getCurrentWeekStartSGT(),
       xpEarned,
     );
@@ -182,6 +182,7 @@ async function handleQuizCompletion(score: number, totalQuestions: number): Prom
       lastFreezeUsedDate: streakResult.lastFreezeUsedDate,
       xpThisWeek: weeklyXpResult.xpThisWeek,
       weekStartDate: weeklyXpResult.weekStartDate,
+      xpLastWeek: weeklyXpResult.xpLastWeek,
     });
 
     tx.set(completionRef, {

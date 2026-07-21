@@ -11,6 +11,7 @@ import {
 } from "../services/firestore";
 import { getUserLocalDate } from "../services/date-utils";
 import { evaluateStreak } from "../services/streak";
+import { evaluateWeeklyResetOnOpenIO } from "../services/leaderboard";
 import { setEvaluationComplete, resetEvaluation } from "../services/evaluation-gate";
 import { router } from "expo-router";
 // evaluateStreakOnOpen: lazy eval on app open. reads doc, checks 
@@ -63,6 +64,7 @@ export default function Index() {
         await updateUserDisplayName(user.uid, user.displayName ?? null);
         try {
           await evaluateStreakOnOpen(user.uid);
+          await evaluateWeeklyResetOnOpenIO(user.uid);
         } finally {
           setEvaluationComplete();
         }
