@@ -1,3 +1,21 @@
+// services/leaderboard.ts now also contains Firestore query helpers (PR 2),
+// so importing anything from it — even the pure functions below — pulls in
+// firebase/firestore at module scope. Mocked here the same way
+// __tests__/firestore.test.ts already does, purely so the module loads;
+// none of these mocks are exercised by the pure-function tests in this file.
+jest.mock("firebase/firestore", () => ({
+  collection: jest.fn(),
+  documentId: jest.fn(),
+  getDocs: jest.fn(),
+  onSnapshot: jest.fn(),
+  query: jest.fn(),
+  where: jest.fn(),
+  orderBy: jest.fn(),
+  limit: jest.fn(),
+}));
+jest.mock("../services/firebase", () => ({ db: "mock-db", auth: { currentUser: null } }));
+jest.mock("../services/friends", () => ({ getFriends: jest.fn() }));
+
 import { applyWeeklyXpIncrement, type WeeklyXpInput } from "../services/leaderboard";
 
 function makeState(overrides: Partial<WeeklyXpInput> = {}): WeeklyXpInput {
