@@ -4,7 +4,7 @@
 
 PR 1 (this PR) is foundation only — no UI. It adds three fields to the user doc and updates the quiz-completion transaction. PR 2 adds the leaderboard screen.
 
-The leaderboard (PR 2) sorts by `xpTotal` descending, tiebreak `createdAt` ascending. `xpTotal` already exists and is unchanged by this PR.
+The leaderboard (PR 2) sorted by `xpTotal` descending, tiebreak `createdAt` ascending. `xpTotal` already existed and was unchanged by that PR. **PR 3 retires this as the sort key** — see the "Sort key swap (PR 3)" section below.
 
 `xpThisWeek` is written on every quiz completion but read by no UI yet. It exists as insurance: if `xpTotal` ever proves to be a bad sort key (e.g. it never resets, so early users accumulate an insurmountable lead), the sort key can be swapped to `xpThisWeek` without a migration, because the field has been populated all along.
 
@@ -36,12 +36,45 @@ No new Timestamp fields in this PR. `weekStartDate` is a `YYYY-MM-DD` string, ex
 users/{uid}: (new fields added by PR 1)
   xpThisWeek           — number, XP earned since weekStartDate, reset opportunistically
   weekStartDate        — "YYYY-MM-DD", most recent Monday 00:00 SGT as of last write
-  hiddenFromLeaderboard — boolean, opt-out flag for PR 2's leaderboard screen (not read yet)
+  hiddenFromLeaderboard — boolean, opt-out flag for the Global leaderboard only (PR 3)
 ```
+
+### `hiddenFromLeaderboard` semantics (clarified PR 3)
+
+`hiddenFromLeaderboard: true` removes the user from the **Global leaderboard only** — `rankForGlobalLeaderboard` filters these users out. It has **no effect on the Friends leaderboard** — `rankForFriendsLeaderboard` does not check this field at all, so hidden users still appear there.
+
+Rationale: friendship is an explicit mutual opt-in (both sides accepted a friend request), so there's no privacy concern in a friend seeing your weekly XP. Hiding is specifically about opting out of the *public*, un-opted-into Global board.
 
 ## Migration
 
 `scripts/migrate-leaderboard-fields.ts` backfills the three fields above onto any existing user doc missing them. Run once after PR 1 merges, before PR 2 ships. It uses `updateDoc` with only the missing fields (never `setDoc({merge: true})`), so it's safe to re-run — a second run is a no-op once every doc has all three fields. See the script's header comment for the current gap in this project's server-side auth story (no Admin SDK dependency, no service account pattern) that needs to be resolved before the script can actually run.
 
-## Planned migration to xpThisWeek in PR 3.
-Sort key: currently xpTotal, planned migration to xpThisWeek in PR 3. The xpThisWeek field is populated in the background by PR 1's foundation specifically so this migration is a query change, not a data migration. The rationale for the swap: lifetime leaderboards go stale as early users lock top spots. Weekly resets keep the board contested.
+## Sort key swap (PR 3)
+
+Global and Friends leaderboards now sort by `xpThisWeek` descending, tiebreak `createdAt` ascending — `xpTotal` is retired as the leaderboard sort/display field (it remains on the user doc and is still shown on the Profile screen as the lifetime-XP stat, unrelated to ranking). This was a query change, not a data migration, exactly as anticipated: `xpThisWeek` had been populated in the background since PR 1.
+
+Rationale: lifetime leaderboards go stale as early users lock top spots. Weekly resets keep the board contested.
+
+The zero-exclusion filter on the Global leaderboard also moved from `xpTotal !== 0` to `xpThisWeek !== 0`. The Friends leaderboard still keeps zero-XP friends (unchanged).
+
+Both the old `(hiddenFromLeaderboard ASC, xpTotal DESC)` composite index and the new `(hiddenFromLeaderboard ASC, xpThisWeek DESC)` index exist side by side in `firestore.indexes.json`. The old one is left in place for now; removing it is a future cleanup once the new query is confirmed stable in production.
+
+## Dual reset trigger (PR 3)
+
+The weekly reset now has two trigger points, mirroring why streaks need both an on-write and an on-open path:
+
+- **`applyWeeklyXpIncrement`** (on quiz completion, in the existing transaction) — reset fires opportunistically when `weekStartDate` is stale, same as PR 1.
+- **`evaluateWeeklyResetOnOpen`** (on app open, in `app/index.tsx`, called right after `evaluateStreakOnOpen`) — added in PR 3 because the on-write reset alone left a gap: a user who opens the app after Monday but hasn't done a quiz yet would see a stale `weekStartDate`/`xpThisWeek`, and the recap modal would have no accurate `xpLastWeek` to show. Both functions share a private `computeWeeklyReset` helper for the identical "is the week stale, what do `weekStartDate`/`xpLastWeek` become" logic; each handles its own `xpThisWeek` differently (one adds `xpEarned`, the other doesn't since no XP is being earned on open).
+
+Both paths are needed — neither alone is sufficient, same as `evaluateStreak` + `evaluateStreakOnOpen` for streaks.
+
+## New fields (PR 3)
+
+- `xpLastWeek: number` — the user's `xpThisWeek` total captured at the moment a reset was detected (by either trigger). This is what the recap modal displays. Defaults to `0` for new users.
+- `lastWeekRecapShownAt: string` (`YYYY-MM-DD`, SGT Monday) — idempotency field for the recap modal, mirroring `weekStartDate`'s own string-based convention rather than a Timestamp (see "Timestamp Field Conventions" above — this field is never compared against a Timestamp, so there's no serialization pitfall to sidestep in the first place). The recap trigger (`getWeeklyRecapTrigger` in `services/modals.ts`) fires when `xpLastWeek > 0` and `lastWeekRecapShownAt < currentWeekStart`.
+
+**Known limitation:** new users' `lastWeekRecapShownAt` defaults to the *current* SGT Monday (same value as `weekStartDate`), not `null` or an old date. This is intentional — it prevents a brand-new user from seeing "You earned 0 XP last week!" on their registration day, since they were never around for a "last week" to recap.
+
+## Weekly recap modal (PR 3)
+
+Extends the existing streak modal orchestration pattern in `components/streak-modals.tsx` (same `<Modal transparent animationType="fade">` shape as `MilestoneCelebration`/`HeartbreakModal`/`StreakSavedModal`, same dismiss-writes-a-Firestore-field idempotency approach via `dismissWeeklyRecap`). It's the lowest-priority modal — suppressed whenever heartbreak, milestone, or streak-saved would otherwise show. Unlike the milestone celebration, it has no confetti or scale animation — just the `Modal`'s own fade, since it's a small recap rather than a celebration.

@@ -1,8 +1,14 @@
 import { useState, useEffect } from "react";
-import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Image, Switch, StyleSheet, Alert } from "react-native";
 import { signOut, updateProfile, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../services/firebase";
-import { subscribeToUserDoc, updateUserDisplayName, updateUserPhotoURL, type UserDoc } from "../../services/firestore";
+import {
+  subscribeToUserDoc,
+  updateUserDisplayName,
+  updateUserPhotoURL,
+  updateHiddenFromLeaderboard,
+  type UserDoc,
+} from "../../services/firestore";
 import { Flame, Zap, Shield, Users } from "lucide-react-native"; //added
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -66,6 +72,12 @@ export default function ProfileScreen() {
     router.replace("/(auth)/login");
   };
 
+  const handleToggleHidden = async (value: boolean) => {
+    if (auth.currentUser) {
+      await updateHiddenFromLeaderboard(auth.currentUser.uid, value);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <Text style={styles.header}>PROFILE</Text>
@@ -123,6 +135,21 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.settingsRow}>
+        <View style={styles.settingsInfo}>
+          <Text style={styles.settingsLabel}>Hide from leaderboards</Text>
+          <Text style={styles.settingsHelper}>
+            When on, you won't appear on the Global leaderboard. Friends still see you.
+          </Text>
+        </View>
+        <Switch
+          value={userDoc?.hiddenFromLeaderboard ?? false}
+          onValueChange={handleToggleHidden}
+          trackColor={{ false: "#333", true: "#8bc34a" }}
+          thumbColor="#fff"
+        />
+      </View>
+
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
         <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>
@@ -158,6 +185,14 @@ const styles = StyleSheet.create({
   statEmoji: { fontSize: 20 },
   statNumber: { fontSize: 22, fontWeight: "bold", color: "#fff", marginTop: 4 },
   statLabel: { fontSize: 11, color: "#888", marginTop: 2 },
+  settingsRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    width: "100%", marginTop: 16, backgroundColor: "#111",
+    borderRadius: 12, padding: 16,
+  },
+  settingsInfo: { flex: 1, marginRight: 12 },
+  settingsLabel: { fontSize: 14, color: "#fff", fontWeight: "600" },
+  settingsHelper: { fontSize: 11, color: "#888", marginTop: 4 },
   logoutButton: {
     marginTop: "auto", marginBottom: 32,
     paddingVertical: 14, paddingHorizontal: 32,

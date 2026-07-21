@@ -25,7 +25,7 @@ function makeUser(overrides: Partial<RawUserForRanking> = {}): RawUserForRanking
   return {
     uid: "user-1",
     username: "user1",
-    xpTotal: 100,
+    xpThisWeek: 100,
     createdAt: Date.parse("2026-01-01T00:00:00Z"),
     hiddenFromLeaderboard: false,
     ...overrides,
@@ -40,8 +40,8 @@ describe("rankForGlobalLeaderboard", () => {
       expect(result.map((e) => e.uid)).toEqual(["b"]);
     });
 
-    it("hides users with xpTotal 0", () => {
-      const users = [makeUser({ uid: "a", xpTotal: 0 }), makeUser({ uid: "b", xpTotal: 50 })];
+    it("hides users with xpThisWeek 0", () => {
+      const users = [makeUser({ uid: "a", xpThisWeek: 0 }), makeUser({ uid: "b", xpThisWeek: 50 })];
       const result = rankForGlobalLeaderboard(users, "a");
       expect(result.map((e) => e.uid)).toEqual(["b"]);
     });
@@ -54,20 +54,20 @@ describe("rankForGlobalLeaderboard", () => {
   });
 
   describe("sorting", () => {
-    it("sorts by xpTotal descending", () => {
+    it("sorts by xpThisWeek descending", () => {
       const users = [
-        makeUser({ uid: "low", xpTotal: 10 }),
-        makeUser({ uid: "high", xpTotal: 900 }),
-        makeUser({ uid: "mid", xpTotal: 300 }),
+        makeUser({ uid: "low", xpThisWeek: 10 }),
+        makeUser({ uid: "high", xpThisWeek: 900 }),
+        makeUser({ uid: "mid", xpThisWeek: 300 }),
       ];
       const result = rankForGlobalLeaderboard(users, "none");
       expect(result.map((e) => e.uid)).toEqual(["high", "mid", "low"]);
     });
 
-    it("tiebreaks equal xpTotal by createdAt ascending (earlier joiner wins)", () => {
+    it("tiebreaks equal xpThisWeek by createdAt ascending (earlier joiner wins)", () => {
       const users = [
-        makeUser({ uid: "later", xpTotal: 200, createdAt: Date.parse("2026-03-01T00:00:00Z") }),
-        makeUser({ uid: "earlier", xpTotal: 200, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
+        makeUser({ uid: "later", xpThisWeek: 200, createdAt: Date.parse("2026-03-01T00:00:00Z") }),
+        makeUser({ uid: "earlier", xpThisWeek: 200, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
       ];
       const result = rankForGlobalLeaderboard(users, "none");
       expect(result.map((e) => e.uid)).toEqual(["earlier", "later"]);
@@ -91,17 +91,17 @@ describe("rankForGlobalLeaderboard", () => {
     it("returns an empty array when every user is filtered out", () => {
       const users = [
         makeUser({ uid: "a", hiddenFromLeaderboard: true }),
-        makeUser({ uid: "b", xpTotal: 0 }),
+        makeUser({ uid: "b", xpThisWeek: 0 }),
         makeUser({ uid: "c", username: null }),
       ];
       expect(rankForGlobalLeaderboard(users, "a")).toEqual([]);
     });
 
-    it("keeps both users present when xpTotal and createdAt tie exactly", () => {
+    it("keeps both users present when xpThisWeek and createdAt tie exactly", () => {
       const tiedCreatedAt = Date.parse("2026-01-01T00:00:00Z");
       const users = [
-        makeUser({ uid: "a", xpTotal: 500, createdAt: tiedCreatedAt }),
-        makeUser({ uid: "b", xpTotal: 500, createdAt: tiedCreatedAt }),
+        makeUser({ uid: "a", xpThisWeek: 500, createdAt: tiedCreatedAt }),
+        makeUser({ uid: "b", xpThisWeek: 500, createdAt: tiedCreatedAt }),
       ];
       const result = rankForGlobalLeaderboard(users, "none");
       expect(result).toHaveLength(2);
@@ -113,15 +113,15 @@ describe("rankForGlobalLeaderboard", () => {
 describe("rankForFriendsLeaderboard", () => {
   describe("filtering", () => {
     it("keeps zero-XP users", () => {
-      const users = [makeUser({ uid: "a", xpTotal: 0 })];
+      const users = [makeUser({ uid: "a", xpThisWeek: 0 })];
       const result = rankForFriendsLeaderboard(users, "none");
       expect(result.map((e) => e.uid)).toEqual(["a"]);
     });
 
-    it("hides users with hiddenFromLeaderboard true", () => {
+    it("keeps hidden users (visible to friends)", () => {
       const users = [makeUser({ uid: "a", hiddenFromLeaderboard: true }), makeUser({ uid: "b" })];
       const result = rankForFriendsLeaderboard(users, "none");
-      expect(result.map((e) => e.uid)).toEqual(["b"]);
+      expect(result.map((e) => e.uid).sort()).toEqual(["a", "b"]);
     });
 
     it("hides users with null username", () => {
@@ -133,7 +133,7 @@ describe("rankForFriendsLeaderboard", () => {
 
   describe("current user inclusion", () => {
     it("includes the current user with isCurrentUser true when they meet the filter criteria", () => {
-      const users = [makeUser({ uid: "me", xpTotal: 0 }), makeUser({ uid: "friend", xpTotal: 40 })];
+      const users = [makeUser({ uid: "me", xpThisWeek: 0 }), makeUser({ uid: "friend", xpThisWeek: 40 })];
       const result = rankForFriendsLeaderboard(users, "me");
       const me = result.find((e) => e.uid === "me");
       expect(me).toBeDefined();
@@ -142,11 +142,11 @@ describe("rankForFriendsLeaderboard", () => {
   });
 
   describe("sorting", () => {
-    it("sorts by xpTotal descending, tiebreak createdAt ascending", () => {
+    it("sorts by xpThisWeek descending, tiebreak createdAt ascending", () => {
       const users = [
-        makeUser({ uid: "b", xpTotal: 200, createdAt: Date.parse("2026-02-01T00:00:00Z") }),
-        makeUser({ uid: "a", xpTotal: 200, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
-        makeUser({ uid: "c", xpTotal: 900, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
+        makeUser({ uid: "b", xpThisWeek: 200, createdAt: Date.parse("2026-02-01T00:00:00Z") }),
+        makeUser({ uid: "a", xpThisWeek: 200, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
+        makeUser({ uid: "c", xpThisWeek: 900, createdAt: Date.parse("2026-01-01T00:00:00Z") }),
       ];
       const result = rankForFriendsLeaderboard(users, "none");
       expect(result.map((e) => e.uid)).toEqual(["c", "a", "b"]);

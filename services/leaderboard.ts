@@ -2,46 +2,107 @@ import { useCallback, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   collection,
+  doc,
   documentId,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
+  updateDoc,
   where,
   orderBy,
   limit,
 } from "firebase/firestore";
 import { db, auth } from "./firebase";
+import { getCurrentWeekStartSGT } from "./date-utils";
 import { getFriends } from "./friends";
 import type { UserDoc } from "./firestore";
 
 export type WeeklyXpInput = {
   xpThisWeek: number;
   weekStartDate: string;
+  xpLastWeek: number;
 };
 
 export type WeeklyXpResult = {
   xpThisWeek: number;
   weekStartDate: string;
+  xpLastWeek: number;
   didReset: boolean;
 };
+
+// Shared by applyWeeklyXpIncrement (on quiz completion, has xpEarned to add)
+// and evaluateWeeklyResetOnOpen (on app open, no XP being earned) below —
+// both need the same "is the stored week stale, and if so what do
+// weekStartDate/xpLastWeek become" logic. Only the resulting xpThisWeek
+// differs (one adds xpEarned, one just zeroes), so that part stays in each
+// caller and this helper covers only the genuinely identical part.
+function computeWeeklyReset(
+  weekStartDate: string,
+  xpThisWeek: number,
+  xpLastWeek: number,
+  currentWeekStart: string,
+): { didReset: boolean; weekStartDate: string; xpLastWeek: number } {
+  const didReset = weekStartDate < currentWeekStart;
+  return {
+    didReset,
+    weekStartDate: didReset ? currentWeekStart : weekStartDate,
+    xpLastWeek: didReset ? xpThisWeek : xpLastWeek,
+  };
+}
 
 export function applyWeeklyXpIncrement(
   state: WeeklyXpInput,
   currentWeekStart: string,
   xpEarned: number,
 ): WeeklyXpResult {
-  const didReset = state.weekStartDate < currentWeekStart;
+  const reset = computeWeeklyReset(state.weekStartDate, state.xpThisWeek, state.xpLastWeek, currentWeekStart);
   return {
-    xpThisWeek: (didReset ? 0 : state.xpThisWeek) + xpEarned,
-    weekStartDate: didReset ? currentWeekStart : state.weekStartDate,
-    didReset,
+    xpThisWeek: (reset.didReset ? 0 : state.xpThisWeek) + xpEarned,
+    weekStartDate: reset.weekStartDate,
+    xpLastWeek: reset.xpLastWeek,
+    didReset: reset.didReset,
+  };
+}
+
+export type WeeklyResetOnOpenInput = {
+  xpThisWeek: number;
+  weekStartDate: string;
+  xpLastWeek: number;
+};
+
+export type WeeklyResetOnOpenResult = {
+  xpThisWeek: number;
+  weekStartDate: string;
+  xpLastWeek: number;
+  didReset: boolean;
+  changed: boolean;
+};
+
+// On-open counterpart to applyWeeklyXpIncrement — mirrors why streaks need
+// both evaluateStreak (on-write) and an on-open check: the opportunistic
+// on-write reset only fires on the user's next quiz completion, so a user
+// who opens the app after Monday but hasn't done a quiz yet would otherwise
+// see a stale weekStartDate/xpLastWeek. This runs the same reset detection
+// with no xpEarned to add.
+export function evaluateWeeklyResetOnOpen(
+  state: WeeklyResetOnOpenInput,
+  currentWeekStart: string,
+): WeeklyResetOnOpenResult {
+  const reset = computeWeeklyReset(state.weekStartDate, state.xpThisWeek, state.xpLastWeek, currentWeekStart);
+  return {
+    xpThisWeek: reset.didReset ? 0 : state.xpThisWeek,
+    weekStartDate: reset.weekStartDate,
+    xpLastWeek: reset.xpLastWeek,
+    didReset: reset.didReset,
+    changed: reset.didReset,
   };
 }
 
 export type LeaderboardEntry = {
   uid: string;
   username: string;
-  xpTotal: number;
+  xpThisWeek: number;
   createdAt: number; // milliseconds since epoch, for stable sorting
   isCurrentUser: boolean;
 };
@@ -49,7 +110,7 @@ export type LeaderboardEntry = {
 export type RawUserForRanking = {
   uid: string;
   username: string | null;
-  xpTotal: number;
+  xpThisWeek: number;
   createdAt: number;
   hiddenFromLeaderboard: boolean;
 };
@@ -57,11 +118,11 @@ export type RawUserForRanking = {
 function sortAndMap(users: RawUserForRanking[], currentUserUid: string): LeaderboardEntry[] {
   return users
     .slice()
-    .sort((a, b) => b.xpTotal - a.xpTotal || a.createdAt - b.createdAt)
+    .sort((a, b) => b.xpThisWeek - a.xpThisWeek || a.createdAt - b.createdAt)
     .map((u) => ({
       uid: u.uid,
       username: u.username as string, // callers only pass users already filtered for username !== null
-      xpTotal: u.xpTotal,
+      xpThisWeek: u.xpThisWeek,
       createdAt: u.createdAt,
       isCurrentUser: u.uid === currentUserUid,
     }));
@@ -72,7 +133,7 @@ export function rankForGlobalLeaderboard(
   currentUserUid: string,
 ): LeaderboardEntry[] {
   const eligible = users.filter(
-    (u) => !u.hiddenFromLeaderboard && u.xpTotal !== 0 && u.username !== null,
+    (u) => !u.hiddenFromLeaderboard && u.xpThisWeek !== 0 && u.username !== null,
   );
   return sortAndMap(eligible, currentUserUid);
 }
@@ -81,7 +142,9 @@ export function rankForFriendsLeaderboard(
   users: RawUserForRanking[],
   currentUserUid: string,
 ): LeaderboardEntry[] {
-  const eligible = users.filter((u) => !u.hiddenFromLeaderboard && u.username !== null);
+  // hiddenFromLeaderboard only hides from Global — friendship is an explicit
+  // mutual opt-in, so hidden users still show up here.
+  const eligible = users.filter((u) => u.username !== null);
   return sortAndMap(eligible, currentUserUid);
 }
 
@@ -105,10 +168,37 @@ function docToRawUser(id: string, data: UserDoc): RawUserForRanking {
   return {
     uid: id,
     username: data.username,
-    xpTotal: data.xpTotal,
+    xpThisWeek: data.xpThisWeek,
     createdAt: timestampToMs(data.createdAt),
     hiddenFromLeaderboard: data.hiddenFromLeaderboard,
   };
+}
+
+// I/O wrapper for evaluateWeeklyResetOnOpen — called from app/index.tsx
+// alongside evaluateStreakOnOpen. Throws on failure rather than swallowing,
+// matching evaluateStreakOnOpen's own error behavior.
+export async function evaluateWeeklyResetOnOpenIO(uid: string): Promise<void> {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+
+  const data = snap.data() as UserDoc;
+  const result = evaluateWeeklyResetOnOpen(
+    {
+      xpThisWeek: data.xpThisWeek,
+      weekStartDate: data.weekStartDate,
+      xpLastWeek: data.xpLastWeek,
+    },
+    getCurrentWeekStartSGT(),
+  );
+
+  if (result.changed) {
+    await updateDoc(ref, {
+      xpThisWeek: result.xpThisWeek,
+      weekStartDate: result.weekStartDate,
+      xpLastWeek: result.xpLastWeek,
+    });
+  }
 }
 
 const FIRESTORE_IN_QUERY_LIMIT = 30;
@@ -127,7 +217,7 @@ export function subscribeToGlobalLeaderboard(
   const q = query(
     collection(db, "users"),
     where("hiddenFromLeaderboard", "==", false),
-    orderBy("xpTotal", "desc"),
+    orderBy("xpThisWeek", "desc"),
     limit(50),
   );
   return onSnapshot(

@@ -37,6 +37,8 @@ export interface UserDoc {
   xpThisWeek: number;
   weekStartDate: string;
   hiddenFromLeaderboard: boolean;
+  xpLastWeek: number;
+  lastWeekRecapShownAt: string;
 }
 
 //16 fields ronny check in firebase pls :)
@@ -75,6 +77,8 @@ function defaultUserDoc(displayName: string | null = null, options: DefaultUserD
     xpThisWeek: 0,
     weekStartDate: getCurrentWeekStartSGT(),
     hiddenFromLeaderboard: false,
+    xpLastWeek: 0,
+    lastWeekRecapShownAt: getCurrentWeekStartSGT(),
   };
 }
 
@@ -173,6 +177,14 @@ export async function updateUserPhotoURL(uid: string, photoURL: string | null): 
   }
 }
 
+export async function updateHiddenFromLeaderboard(uid: string, hidden: boolean): Promise<void> {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  if (snap.exists() && snap.data().hiddenFromLeaderboard !== hidden) {
+    await updateDoc(ref, { hiddenFromLeaderboard: hidden });
+  }
+}
+
 export async function purchaseStreakFreeze(uid: string): Promise<void> {
   const ref = doc(db, "users", uid);
   await runTransaction(db, async (tx) => {
@@ -203,6 +215,12 @@ export async function dismissFreezeSave(uid: string): Promise<void> {
 export async function dismissMilestone(uid: string, currentStreak: number): Promise<void> {
   await updateDoc(doc(db, "users", uid), {
     lastSeenMilestone: currentStreak,
+  });
+}
+
+export async function dismissWeeklyRecap(uid: string): Promise<void> {
+  await updateDoc(doc(db, "users", uid), {
+    lastWeekRecapShownAt: getCurrentWeekStartSGT(),
   });
 }
 
