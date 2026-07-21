@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, Alert } from "react-native";
 import { signOut, updateProfile, onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../services/firebase";
-import { subscribeToUserDoc, updateUserDisplayName, type UserDoc } from "../../services/firestore";
-import { Flame, Zap, Shield } from "lucide-react-native"; //added
+import { subscribeToUserDoc, updateUserDisplayName, updateUserPhotoURL, type UserDoc } from "../../services/firestore";
+import { Flame, Zap, Shield, Users } from "lucide-react-native"; //added
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 
@@ -56,6 +56,7 @@ export default function ProfileScreen() {
       setPhotoURL(uri);
       if (auth.currentUser) {
         await updateProfile(auth.currentUser, { photoURL: uri });
+        await updateUserPhotoURL(auth.currentUser.uid, uri);
       }
     }
   };
@@ -98,7 +99,7 @@ export default function ProfileScreen() {
           <Text style={styles.displayName}>{displayName} ✏️</Text>
         </TouchableOpacity>
       )}
-//changed how it looked now using lucide
+
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
           <Flame size={28} color="#FF6B35" />
@@ -115,11 +116,11 @@ export default function ProfileScreen() {
           <Text style={styles.statNumber}>{userDoc?.streakFreezes ?? 0}</Text>
           <Text style={styles.statLabel}>Freezes</Text>
         </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Saved Lessons</Text>
-        <Text style={styles.placeholder}>No saved lessons yet — coming in Milestone 2</Text>
+        <TouchableOpacity style={styles.statBox} onPress={() => router.push("/add-friends")}>
+          <Users size={28} color="#8bc34a" />
+          <Text style={styles.statNumber}>{userDoc?.friendCount ?? 0}</Text>
+          <Text style={styles.statLabel}>Friends</Text>
+        </TouchableOpacity>
       </View>
 
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
@@ -157,9 +158,6 @@ const styles = StyleSheet.create({
   statEmoji: { fontSize: 20 },
   statNumber: { fontSize: 22, fontWeight: "bold", color: "#fff", marginTop: 4 },
   statLabel: { fontSize: 11, color: "#888", marginTop: 2 },
-  section: { width: "100%", marginTop: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: "bold", color: "#fff", marginBottom: 8 },
-  placeholder: { color: "#555", fontSize: 13 },
   logoutButton: {
     marginTop: "auto", marginBottom: 32,
     paddingVertical: 14, paddingHorizontal: 32,

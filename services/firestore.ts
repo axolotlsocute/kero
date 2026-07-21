@@ -15,6 +15,10 @@ import { getDeviceTimezone, getCurrentWeekStartSGT } from "./date-utils";
 
 export interface UserDoc {
   displayName: string | null;
+  username: string | null;
+  email: string | null;
+  photoURL: string | null;
+  friendCount: number;
   timezone: string;
   xpBalance: number;
   xpTotal: number;
@@ -40,9 +44,19 @@ export interface UserDoc {
 export const FREEZE_COST_XP = 200;
 export const FREEZE_MAX = 2;
 
-function defaultUserDoc(displayName: string | null = null) {
+interface DefaultUserDocOptions {
+  username?: string | null;
+  email?: string | null;
+  photoURL?: string | null;
+}
+
+function defaultUserDoc(displayName: string | null = null, options: DefaultUserDocOptions = {}) {
   return {
     displayName,
+    username: options.username ?? null,
+    email: options.email ?? null,
+    photoURL: options.photoURL ?? null,
+    friendCount: 0,
     timezone: getDeviceTimezone(),
     xpBalance: 0,
     xpTotal: 0,
@@ -84,6 +98,32 @@ export async function createUserDoc(uid: string, displayName: string | null = nu
   });
 }
 
+export async function isUsernameTaken(username: string): Promise<boolean> {
+  const snap = await getDoc(doc(db, "usernames", username));
+  return snap.exists();
+}
+
+// transaction so two signups racing for the same username can't both win
+export async function claimUsernameAndCreateProfile(
+  uid: string,
+  params: { username: string; email: string; photoURL?: string | null },
+): Promise<void> {
+  await runTransaction(db, async (tx) => {
+    const usernameRef = doc(db, "usernames", params.username);
+    const snap = await tx.get(usernameRef);
+    if (snap.exists()) throw new Error("USERNAME_TAKEN");
+    tx.set(usernameRef, { uid });
+    tx.set(
+      doc(db, "users", uid),
+      defaultUserDoc(params.username, {
+        username: params.username,
+        email: params.email,
+        photoURL: params.photoURL ?? null,
+      }),
+    );
+  });
+}
+
 export async function getUserDoc(uid: string): Promise<UserDoc | null> {
   const ref = doc(db, "users", uid);
   const snap = await getDoc(ref);
@@ -122,6 +162,14 @@ export async function updateUserDisplayName(uid: string, displayName: string | n
   const snap = await getDoc(ref);
   if (snap.exists() && snap.data().displayName !== displayName) {
     await updateDoc(ref, { displayName });
+  }
+}
+
+export async function updateUserPhotoURL(uid: string, photoURL: string | null): Promise<void> {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  if (snap.exists() && snap.data().photoURL !== photoURL) {
+    await updateDoc(ref, { photoURL });
   }
 }
 

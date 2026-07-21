@@ -47,7 +47,9 @@ export default function FeedScreen() {
     );
   }
 
-  const currentVideoId = feed[currentIndex]?.id.replace(/_\d+$/, "") ?? "local_1";
+  const currentVideo = feed[currentIndex];
+  const currentVideoId = currentVideo?.id.replace(/_\d+$/, "") ?? "local_1";
+  const currentOrder = currentVideo?.order ?? 0;
 
   return (
     <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
@@ -75,7 +77,7 @@ export default function FeedScreen() {
       )}
       <TouchableOpacity
         style={styles.quizButton}
-        onPress={() => router.push({ pathname: "/quiz-modal", params: { videoId: currentVideoId } })}
+        onPress={() => router.push({ pathname: "/quiz-modal", params: { videoId: currentVideoId, order: String(currentOrder) } })}
       >
         <Text style={styles.quizButtonText}>🧠 Take Quiz</Text>
       </TouchableOpacity>
