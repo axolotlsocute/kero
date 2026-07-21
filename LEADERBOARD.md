@@ -42,3 +42,6 @@ users/{uid}: (new fields added by PR 1)
 ## Migration
 
 `scripts/migrate-leaderboard-fields.ts` backfills the three fields above onto any existing user doc missing them. Run once after PR 1 merges, before PR 2 ships. It uses `updateDoc` with only the missing fields (never `setDoc({merge: true})`), so it's safe to re-run — a second run is a no-op once every doc has all three fields. See the script's header comment for the current gap in this project's server-side auth story (no Admin SDK dependency, no service account pattern) that needs to be resolved before the script can actually run.
+
+## Planned migration to xpThisWeek in PR 3.
+Sort key: currently xpTotal, planned migration to xpThisWeek in PR 3. The xpThisWeek field is populated in the background by PR 1's foundation specifically so this migration is a query change, not a data migration. The rationale for the swap: lifetime leaderboards go stale as early users lock top spots. Weekly resets keep the board contested.
